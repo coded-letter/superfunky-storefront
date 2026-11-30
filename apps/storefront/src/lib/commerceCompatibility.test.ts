@@ -73,6 +73,22 @@ test("Woo Store API catalog products map into shortcode product cards", () => {
   assert.equal(product.inStock, true);
 });
 
+test("product card titles decode one layer of HTML entities as text", () => {
+  const product = mapProductCard(mapStoreApiCatalogProduct({
+    id: 1,
+    name: "Paluszki &#8211; &amp; &trade; &amp;amp;",
+    slug: "paluszki",
+    permalink: "https://backend.example/produkt/paluszki/",
+    categories: [
+      { id: 1, name: "Chips", slug: "chips" },
+      { id: 2, name: "Słodycze", slug: "slodycze" },
+    ],
+  }));
+  assert.equal(product.name, "Paluszki – & ™ &amp;");
+  assert.equal(product.category, "Chips");
+  assert.deepEqual(product.categoryNames, ["Chips", "Słodycze"]);
+});
+
 test("product detail loading falls back to the Woo Store API when WooGraphQL omits products", () => {
   const source = readFileSync(new URL("./commerce.ts", import.meta.url), "utf8");
   assert.match(source, /if \(!data\?\.product\) return getStoreApiProductDetail\(slug, languageCode\)/);
@@ -83,10 +99,10 @@ test("product detail loading falls back to the Woo Store API when WooGraphQL omi
 
 test("single-locale catalogs merge current Store API products with GraphQL products", () => {
   const source = readFileSync(new URL("./commerce.ts", import.meta.url), "utf8");
-  assert.match(source, /const storeApiProducts = configuredLanguageCodes\.length <= 1\s*\?\s*await getOptionalStoreApiCatalogProducts\("catalog"\)/);
+  assert.match(source, /const storeApiResult = configuredLanguageCodes\.length <= 1\s*\?\s*await getOptionalStoreApiCatalogProducts\("catalog"\)/);
   assert.match(source, /\.\.\.storeApiProducts\.filter/);
   assert.match(source, /fetchRestArchiveNodes<StoreApiCatalogProduct>\(url\.toString\(\)\)/);
-  assert.match(source, /isRestRouteAvailable\(route\) !== true/);
+  assert.match(source, /const availability = await isRestRouteAvailable\(route\)/);
   assert.match(source, /Store API \$\{context\} enrichment failed; preserving authoritative GraphQL data/);
 });
 

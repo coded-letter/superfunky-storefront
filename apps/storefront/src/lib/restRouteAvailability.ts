@@ -46,7 +46,11 @@ export function createRestRouteAvailability(
           const payload: unknown = await response.json().catch(() => null);
           return payload && typeof payload === "object" ? payload as RestIndex : null;
         })
-        .catch(() => null);
+        .catch(() => null)
+        .then((index) => {
+          if (!index) restIndexRequest = undefined;
+          return index;
+        });
     }
     return restIndexRequest;
   }

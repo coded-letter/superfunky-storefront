@@ -82,7 +82,7 @@ export async function prefetchStorefrontRoute(
   if (taxonomy) {
     const identifier = resolveTaxonomyArchiveIdentifier(pathname);
     await prefetchIncrementalData(
-      `product-${taxonomy}:v2:${identifier.idType}:${identifier.identifier}:${languageCode}`,
+      `product-${taxonomy}:v3:${identifier.idType}:${identifier.identifier}:${languageCode}`,
       () => getProductArchive(
         taxonomy,
         identifier.identifier,

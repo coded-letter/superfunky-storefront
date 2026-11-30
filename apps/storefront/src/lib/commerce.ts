@@ -1,5 +1,6 @@
 import { parseLocalizedPrice } from "@funky/ui/src/locale/pricing.ts";
 import { resolveVariationSwatchColor } from "@funky/ui/src/catalog/variationSwatch.ts";
+import { normalizeDisplayLabel } from "@funky/ui/src/seo/htmlEntities.ts";
 import type { ProductCardData } from "@funky/ui";
 import type { ProductReview, ProductVariationCombo, ProductVariationOption } from "../pages/shared";
 import {
@@ -144,6 +145,7 @@ export type CmsCommerceCatalog = {
   brands: CmsProductTerm[];
   reviews: CmsCommerceReview[];
   hasMoreProducts: boolean;
+  enrichmentIncomplete?: boolean;
 };
 
 export type CmsProductArchive = {
@@ -163,6 +165,7 @@ export type CmsProductArchive = {
   siblings: CmsProductTerm[];
   children: CmsProductTerm[];
   seo: CmsPageSeo;
+  enrichmentIncomplete?: boolean;
 };
 
 type RawImage = {
@@ -1156,9 +1159,10 @@ export async function getCommerceCatalog(
     firstPage = null;
     return page.products || { nodes: [], pageInfo: { hasNextPage: false } };
   });
-  const storeApiProducts = configuredLanguageCodes.length <= 1
+  const storeApiResult = configuredLanguageCodes.length <= 1
     ? await getOptionalStoreApiCatalogProducts("catalog")
-    : [];
+    : { products: [], incomplete: false };
+  const storeApiProducts = storeApiResult.products;
   const graphqlReviews: CmsCommerceReview[] = data.reviews?.nodes.flatMap((review) => {
     const product = review.commentedOn?.node;
     if (
@@ -1225,6 +1229,7 @@ export async function getCommerceCatalog(
           : [],
       ).slice(0, 20),
     hasMoreProducts: hasMore,
+    ...(storeApiResult.incomplete ? { enrichmentIncomplete: true } : {}),
   };
 }
 
@@ -1283,7 +1288,9 @@ export function mapStoreApiCatalogProduct(product: StoreApiCatalogProduct): RawP
 
 async function getStoreApiCatalogProducts(categoryId?: number): Promise<RawProductCard[]> {
   const route = "/wc/store/v1/products";
-  if (await isRestRouteAvailable(route) !== true) return [];
+  const availability = await isRestRouteAvailable(route);
+  if (availability === false) return [];
+  if (availability === null) throw new Error("WooCommerce Store API route discovery is unavailable");
   const endpoint = restUrl(route);
   if (!endpoint) return [];
   const url = new URL(endpoint);
@@ -1292,15 +1299,15 @@ async function getStoreApiCatalogProducts(categoryId?: number): Promise<RawProdu
   return products.map(mapStoreApiCatalogProduct);
 }
 
-async function getOptionalStoreApiCatalogProducts(context: string): Promise<RawProductCard[]> {
+async function getOptionalStoreApiCatalogProducts(context: string): Promise<{ products: RawProductCard[]; incomplete: boolean }> {
   try {
-    return await getStoreApiCatalogProducts();
+    return { products: await getStoreApiCatalogProducts(), incomplete: false };
   } catch (error) {
     console.warn(
       `[commerce] WooCommerce Store API ${context} enrichment failed; preserving authoritative GraphQL data.`,
       error,
     );
-    return [];
+    return { products: [], incomplete: true };
   }
 }
 
@@ -1803,6 +1810,7 @@ export async function getProductArchive(
   );
 
   let storeApiArchive: CmsProductArchive | null = null;
+  let enrichmentIncomplete = false;
   try {
     storeApiArchive = await getStoreApiProductArchive(
       taxonomy,
@@ -1813,10 +1821,14 @@ export async function getProductArchive(
       initialData.archive,
     );
   } catch (error) {
+    enrichmentIncomplete = true;
     console.warn(
       `[commerce] WooCommerce Store API ${taxonomy} archive enrichment failed; preserving the GraphQL archive.`,
       error,
     );
+    if (typeof window !== "undefined" && products.length === 0 && (initialData.archive.count || 0) > 0) {
+      throw new Error(`The ${taxonomy} archive products could not be loaded from WooCommerce.`, { cause: error });
+    }
   }
   const productKeys = new Set(products.flatMap((product) => [
     product.databaseId ? `id:${product.databaseId}` : "",
@@ -1857,6 +1869,7 @@ export async function getProductArchive(
     siblings: mapTerms(initialData.siblings?.nodes, archiveLanguageCode || languageCode.trim().toLowerCase()),
     children: mapTerms(archive.children?.nodes, archiveLanguageCode || languageCode.trim().toLowerCase()),
     seo: mapTaxonomySeo(archive.seo || null),
+    ...(enrichmentIncomplete ? { enrichmentIncomplete: true } : {}),
   };
 }
 
@@ -1958,14 +1971,15 @@ export function mapProductCard(product: RawProductCard): CmsProductCard {
     categorySlugs: product.productCategories?.nodes.flatMap((term) => term.slug ? [term.slug] : []) || [],
     tagSlugs: product.productTags?.nodes.flatMap((term) => term.slug ? [term.slug] : []) || [],
     brandSlugs: product.productBrands?.nodes.flatMap((term) => term.slug ? [term.slug] : []) || [],
-    name: product.name?.trim() || "Untitled product",
+    name: normalizeDisplayLabel(product.name || "").trim() || "Untitled product",
     subtitle: htmlToText(product.shortDescription || "") || undefined,
     longDescription: htmlToText(product.description || "") || undefined,
     imageUrl: product.image?.sourceUrl || undefined,
     gallery: imageUrls.length ? imageUrls : undefined,
     brand: brand?.name || undefined,
     brandHref: brand?.uri || undefined,
-    category: category?.name || undefined,
+    category: category?.name ? normalizeDisplayLabel(category.name) : undefined,
+    categoryNames: product.productCategories?.nodes.flatMap((term) => term.name ? [normalizeDisplayLabel(term.name)] : []) || [],
     categoryHref: category?.uri || undefined,
     priceLabel: price,
     priceAmount,

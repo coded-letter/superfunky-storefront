@@ -3029,7 +3029,7 @@ async function buildStaticContentHydrationAssets(routes, languages, generatedAt)
       } else if (productTaxonomies.has(route.type)) {
         const taxonomy = productTaxonomies.get(route.type);
         const identifier = resolveTaxonomyArchiveIdentifier(route.path);
-        cacheKey = `product-${taxonomy}:v2:${identifier.idType}:${identifier.identifier}:${languageCode}`;
+        cacheKey = `product-${taxonomy}:v3:${identifier.idType}:${identifier.identifier}:${languageCode}`;
         value = await getProductArchive(
           taxonomy,
           identifier.identifier,
@@ -3046,6 +3046,10 @@ async function buildStaticContentHydrationAssets(routes, languages, generatedAt)
         const slug = route.path.split("/").filter(Boolean).at(-1) || "";
         cacheKey = `author:v2:${slug}:${languageCode}:${backendLanguageCode}:${configuredLanguageCodes.join(",")}`;
         value = await getAuthorArchive(slug, backendLanguageCode, languageCode, configuredLanguageCodes);
+      }
+      if (value?.enrichmentIncomplete) {
+        console.warn(`[hydration] Skipping incomplete archive seed for ${route.path}; runtime loading remains enabled.`);
+        continue;
       }
       if (cacheKey && value) {
         const routeHash = createHash("sha256").update(`${route.type}:${route.path}`).digest("hex").slice(0, 12);
@@ -3165,7 +3169,7 @@ async function buildStaticHydrationAssets(languages, generatedAt) {
         enabled: commerceRoutesAvailable,
         load: () => getCommerceCatalog(languageCode, backendLanguageCode, configuredLanguageCodes),
         entries: (value) => [{
-          cacheKey: `commerce-data:v6:${languageCode}:${backendLanguageCode}`,
+          cacheKey: `commerce-data:v7:${languageCode}:${backendLanguageCode}`,
           value,
           dependencies: ["product:catalog", `translation:${languageCode}`],
         }],
@@ -3241,6 +3245,10 @@ async function buildStaticHydrationAssets(languages, generatedAt) {
         console.warn(
           `[hydration] ${task.name} seed unavailable for ${languageCode}: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`,
         );
+        continue;
+      }
+      if (result.value?.enrichmentIncomplete) {
+        console.warn(`[hydration] Skipping incomplete ${task.name} seed for ${languageCode}; runtime loading remains enabled.`);
         continue;
       }
       languageAssets[task.name] = await writeStaticHydrationAsset(

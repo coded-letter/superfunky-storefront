@@ -33,3 +33,15 @@ test("REST route discovery treats a missing or method-incompatible route as unav
   assert.equal(restIndexHasRoute(index, "/wc/store/v1/products", "POST"), false);
   assert.equal(restIndexHasRoute(index, "/funkycommerce/v1/protected-page"), false);
 });
+
+test("REST discovery retries after a transient index failure", async () => {
+  let requests = 0;
+  const availability = createRestRouteAvailability("https://cms.test", async () => {
+    requests += 1;
+    if (requests === 1) throw new Error("Connection timeout");
+    return Response.json({ routes: { "/wc/store/v1/products": { methods: ["GET"] } } });
+  });
+  assert.equal(await availability.isAvailable("/wc/store/v1/products"), null);
+  assert.equal(await availability.isAvailable("/wc/store/v1/products"), true);
+  assert.equal(requests, 2);
+});

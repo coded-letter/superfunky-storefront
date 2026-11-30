@@ -6,6 +6,7 @@ import {
   NEWSLETTER_POPUP_OPEN_DELAY_MS,
   NEWSLETTER_POPUP_STORAGE_KEY,
   readPopupState,
+  resolveNewsletterPopupDescription,
   resolveNewsletterPopupOpenMode,
   type PopupState,
 } from "./NewsletterSignupPopup.behavior";
@@ -42,7 +43,7 @@ export function NewsletterSignupPopup({
 }) {
   const t = useT();
   const resolvedTitle = title ?? t("newsletter.default_title");
-  const resolvedDescription = description ?? t("newsletter.default_body", { brand: brandName || "FunkyCommerce" });
+  const resolvedDescription = resolveNewsletterPopupDescription(description, brandName, t);
   const resolvedPrivacyConsentLabel = privacyConsentLabel ?? t("newsletter.consent");
   const { playAction } = useSoundUX();
   const { showNewsletterPopup, newsletterPopupVariant, newsletterPopupCooldownDays } = useLayoutPreferences();

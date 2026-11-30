@@ -71,6 +71,7 @@ export type ProductCardData = {
   brand?: string;
   brandHref?: string;
   category?: string;
+  categoryNames?: string[];
   categoryHref?: string;
   priceLabel: string;
   priceAmount?: number;

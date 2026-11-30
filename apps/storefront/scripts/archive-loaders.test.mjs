@@ -380,8 +380,45 @@ test("Store API archive enrichment failures preserve GraphQL products", async ()
     } }), () => { throw new Error("Store API unavailable"); });
     const result = await commerce.getProductArchive("category", "default", "SLUG", "pl", "PL", ["pl"]);
     assert.deepEqual(result.products.map(({ databaseId }) => databaseId), [1]);
+    assert.equal(result.enrichmentIncomplete, true);
     assert.match(warnings[0][0], /preserving the GraphQL archive/);
   } finally {
+    console.warn = originalWarn;
+  }
+});
+
+test("archive reports an error rather than showing empty products after an API failure", async () => {
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    transport(() => ({ data: {
+      archive: { id: "term", databaseId: 10, slug: "default", name: "Term", count: 9,
+        products: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } },
+      siblings: { nodes: [] },
+    } }), () => { throw new Error("Store API unavailable"); });
+    await assert.rejects(commerce.getProductArchive("category", "default", "SLUG", "pl", "PL", ["pl"]),
+      /archive products could not be loaded/);
+  } finally {
+    console.warn = originalWarn;
+  }
+});
+
+test("prerender marks incomplete archives instead of treating failures as complete", async () => {
+  const originalWarn = console.warn;
+  const browserWindow = globalThis.window;
+  console.warn = () => {};
+  try {
+    delete globalThis.window;
+    transport(() => ({ data: {
+      archive: { id: "term", databaseId: 10, slug: "default", name: "Term", count: 9,
+        products: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } },
+      siblings: { nodes: [] },
+    } }), () => { throw new Error("Store API unavailable"); });
+    const result = await commerce.getProductArchive("category", "default", "SLUG", "pl", "PL", ["pl"]);
+    assert.equal(result.enrichmentIncomplete, true);
+    assert.equal(result.products.length, 0);
+  } finally {
+    globalThis.window = browserWindow;
     console.warn = originalWarn;
   }
 });

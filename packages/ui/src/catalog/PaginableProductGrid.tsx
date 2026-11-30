@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LayoutList, RefreshCw } from "lucide-react";
 import { ProductCard, type ProductCardData, type ProductCardVariant } from "./ProductCard";
+import { matchesProductCategory, productCategoryNames } from "./productCategoryNames";
 import { ViewSwitch } from "../controls/ViewSwitch";
 import { useInfiniteScrollTrigger } from "../hooks/useInfiniteScrollTrigger";
 import { createPaginationSequenceKey, resolveGridPageSize } from "../hooks/paginationState";
@@ -56,7 +57,7 @@ export function PaginableProductGrid({
   const sectionRef = useRef<HTMLElement | null>(null);
 
   const categories = useMemo(
-    () => Array.from(new Set(products.flatMap((product) => product.category ? [product.category] : []))).sort(),
+    () => Array.from(new Set(products.flatMap(productCategoryNames))).sort(),
     [products],
   );
   const brands = useMemo(
@@ -66,8 +67,8 @@ export function PaginableProductGrid({
   const filteredProducts = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase();
     const filtered = products.filter((product) =>
-      (!normalizedQuery || [product.name, product.subtitle, product.category, product.brand].some((value) => value?.toLocaleLowerCase().includes(normalizedQuery))) &&
-      (!category || product.category === category) &&
+      (!normalizedQuery || [product.name, product.subtitle, ...productCategoryNames(product), product.brand].some((value) => value?.toLocaleLowerCase().includes(normalizedQuery))) &&
+      matchesProductCategory(product, category) &&
       (!brand || product.brand === brand) &&
       (product.rating || 0) >= minimumRating,
     );

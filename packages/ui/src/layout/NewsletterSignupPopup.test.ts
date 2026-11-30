@@ -4,9 +4,11 @@ import {
   NEWSLETTER_POPUP_OPEN_DELAY_MS,
   NEWSLETTER_POPUP_STORAGE_KEY,
   readPopupState,
+  resolveNewsletterPopupDescription,
   resolveNewsletterPopupOpenMode,
   type PopupState,
 } from "./NewsletterSignupPopup.behavior.ts";
+import { resolveUiString } from "../locale/uiStrings.ts";
 
 class MemoryStorage implements Pick<Storage, "getItem" | "setItem"> {
   readonly #values = new Map<string, string>();
@@ -27,6 +29,27 @@ function installWindow(storage: Pick<Storage, "getItem" | "setItem">) {
 function uninstallWindow() {
   delete (globalThis as Record<string, unknown>).window;
 }
+
+test("newsletter default uses the configured brand for legacy and placeholder translations", () => {
+  const legacyPolish = "Dołącz do naszej listy insiderów, aby zyskać wcześniejszy dostęp, ekskluzywne oferty i wyselekcjonowane historie ze świata Superfunky.";
+  const translate = (template: string) => (key: string, replacements?: Record<string, string | number>) =>
+    resolveUiString(key, {}, {}, { "newsletter.default_body": template }, replacements);
+
+  assert.equal(
+    resolveNewsletterPopupDescription(undefined, "SnackGO", translate(legacyPolish)),
+    "Dołącz do naszej listy insiderów, aby zyskać wcześniejszy dostęp, ekskluzywne oferty i wyselekcjonowane historie ze świata SnackGO.",
+  );
+  assert.equal(
+    resolveNewsletterPopupDescription(undefined, undefined, translate(legacyPolish)),
+    legacyPolish.replace("Superfunky", "FunkyCommerce"),
+  );
+  assert.equal(
+    resolveNewsletterPopupDescription(undefined, "SnackGO", translate("Stories from {brand}.")),
+    "Stories from SnackGO.",
+  );
+  assert.equal(resolveNewsletterPopupDescription("Custom copy about Superfunky.", "SnackGO", translate(legacyPolish)), "Custom copy about Superfunky.");
+  assert.equal(resolveNewsletterPopupDescription(undefined, "SnackGO", translate("Custom copy about Superfunky.")), "Custom copy about Superfunky.");
+});
 
 test("reads persisted newsletter popup cooldown state from local storage safely", () => {
   const storage = new MemoryStorage();

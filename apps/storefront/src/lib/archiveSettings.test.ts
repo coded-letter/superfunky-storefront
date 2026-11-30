@@ -26,6 +26,13 @@ const socialGridSource = readFileSync(
   "utf8",
 );
 
+test("incomplete commerce and archive data are not written as trusted prerender seeds", () => {
+  assert.match(prerenderSource, /if \(value\?\.enrichmentIncomplete\)[\s\S]*?Skipping incomplete archive seed[\s\S]*?continue;/);
+  assert.match(prerenderSource, /if \(result\.value\?\.enrichmentIncomplete\)[\s\S]*?Skipping incomplete \$\{task\.name\} seed[\s\S]*?continue;/);
+  assert.match(prerenderSource, /product-\$\{taxonomy\}:v3:/);
+  assert.match(prerenderSource, /commerce-data:v7:/);
+});
+
 test("archive sizes follow WordPress Reading Settings with safe bounds", () => {
   assert.equal(resolveArchivePageSize(18), 18);
   assert.equal(resolveArchivePageSize(0), 10);

@@ -80,6 +80,8 @@ logged and do not discard it. In multilingual storefronts, fallback archive
 products and catalog reviews are restricted to the selected language's route.
 The Store API routes must be publicly reachable from both the build host and
 the storefront for these fallbacks to work.
+If optional catalog or archive enrichment fails during prerendering, the incomplete
+hydration seed is omitted so the storefront can retry loading it at runtime.
 
 ## Tailwind utilities in WordPress content
 
