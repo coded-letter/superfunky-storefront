@@ -1281,12 +1281,14 @@ export function mapStoreApiCatalogProduct(product: StoreApiCatalogProduct): RawP
   };
 }
 
-async function getStoreApiCatalogProducts(): Promise<RawProductCard[]> {
+async function getStoreApiCatalogProducts(categoryId?: number): Promise<RawProductCard[]> {
   const route = "/wc/store/v1/products";
   if (await isRestRouteAvailable(route) !== true) return [];
   const endpoint = restUrl(route);
   if (!endpoint) return [];
-  const products = await fetchRestArchiveNodes<StoreApiCatalogProduct>(endpoint);
+  const url = new URL(endpoint);
+  if (categoryId !== undefined) url.searchParams.set("category", String(categoryId));
+  const products = await fetchRestArchiveNodes<StoreApiCatalogProduct>(url.toString());
   return products.map(mapStoreApiCatalogProduct);
 }
 
@@ -1808,6 +1810,7 @@ export async function getProductArchive(
       identifier,
       languageCode,
       configuredLanguageCodes,
+      initialData.archive,
     );
   } catch (error) {
     console.warn(
@@ -1863,14 +1866,18 @@ async function getStoreApiProductArchive(
   identifier: string,
   languageCode: string,
   configuredLanguageCodes: readonly string[],
+  archive?: RawTerm,
 ): Promise<CmsProductArchive | null> {
-  const products = await getStoreApiCatalogProducts();
+  const categoryId = taxonomy === "category" && Number.isSafeInteger(archive?.databaseId) && (archive?.databaseId ?? 0) > 0
+    ? archive?.databaseId
+    : undefined;
+  const products = await getStoreApiCatalogProducts(categoryId);
   const termKey = taxonomy === "category" ? "productCategories" : taxonomy === "tag" ? "productTags" : "productBrands";
   const matchingProducts = products.filter((product) =>
-    product[termKey]?.nodes.some((term) => term.slug === slug)
+    (categoryId !== undefined || product[termKey]?.nodes.some((term) => term.slug === slug))
     && matchesCommerceRouteLanguage(product.uri || "", languageCode, configuredLanguageCodes),
   );
-  const term = matchingProducts
+  const term = (categoryId !== undefined ? archive : undefined) || matchingProducts
     .flatMap((product) => product[termKey]?.nodes || [])
     .find((candidate) => candidate.slug === slug);
   if (!term) return null;

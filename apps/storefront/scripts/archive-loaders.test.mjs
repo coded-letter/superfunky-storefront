@@ -67,7 +67,7 @@ function transport(graphql, rest = () => [], reviews = () => []) {
     }
     const isReview = url.pathname === "/wp-json/wc/store/v1/products/reviews";
     assert.ok(isReview || url.pathname === "/wp-json/wc/store/v1/products");
-    const all = isReview ? reviews() : rest();
+    const all = isReview ? reviews() : rest(url);
     if (!isReview && url.searchParams.has("slug")) {
       return Response.json(all.filter((product) => product.slug === url.searchParams.get("slug")));
     }
@@ -75,7 +75,7 @@ function transport(graphql, rest = () => [], reviews = () => []) {
     const page = Number(url.searchParams.get("page"));
     const productId = url.searchParams.get("product_id");
     const filtered = isReview && productId ? all.filter((review) => review.product_id === Number(productId)) : all;
-    calls.push({ restPage: page, isReview, productId });
+    calls.push({ restPage: page, isReview, productId, categoryId: url.searchParams.get("category") });
     return Response.json(filtered.slice((page - 1) * 100, page * 100), {
       headers: { "x-wp-totalpages": String(Math.ceil(filtered.length / 100)) },
     });
@@ -215,6 +215,53 @@ for (const taxonomy of ["category", "brand"]) {
     assert.deepEqual(result.products[0].brandSlugs, ["brand"]);
   });
 }
+
+test("category archives use Store API category filtering even when products omit the default category", async () => {
+  const catalog = Array.from({ length: 125 }, (_, index) => ({
+    id: index + 1, name: `Product ${index + 1}`, slug: `product-${index + 1}`,
+    permalink: `https://cms.test/produkt/product-${index + 1}/`,
+    categories: [{ id: 11, name: "Other", slug: "other" }],
+  }));
+  const calls = transport(() => ({ data: {
+    archive: { id: "term", databaseId: 30, slug: "default", name: "Default", count: 125,
+      products: { nodes: [], pageInfo: { hasNextPage: true, endCursor: null } } },
+    siblings: { nodes: [] },
+  } }), (url) => {
+    assert.equal(url.searchParams.get("category"), "30");
+    return catalog;
+  });
+  const result = await commerce.getProductArchive("category", "default", "SLUG", "pl", "PL", ["pl"]);
+  assert.equal(result.products.length, 125);
+  assert.equal(result.products.at(-1).databaseId, 125);
+  assert.deepEqual(calls.filter(({ restPage }) => restPage).map(({ restPage, categoryId }) => [restPage, categoryId]), [[1, "30"], [2, "30"]]);
+});
+
+test("category API results still respect multilingual product paths", async () => {
+  transport(() => ({ data: {
+    archive: { id: "term", databaseId: 30, slug: "default", name: "Default",
+      products: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } },
+    siblings: { nodes: [] },
+  } }), (url) => {
+    assert.equal(url.searchParams.get("category"), "30");
+    return storeProducts;
+  });
+  const result = await commerce.getProductArchive("category", "default", "SLUG", "en", "EN", ["pl", "en"]);
+  assert.deepEqual(result.products.map(({ databaseId }) => databaseId), [2]);
+});
+
+test("category enrichment retains GraphQL products and deduplicates filtered Store API results", async () => {
+  transport(() => ({ data: {
+    archive: { id: "term", databaseId: 30, slug: "default", name: "Default",
+      products: { nodes: [rawProducts[0]], pageInfo: { hasNextPage: false, endCursor: null } } },
+    siblings: { nodes: [] },
+  } }), (url) => {
+    assert.equal(url.searchParams.get("category"), "30");
+    return storeProducts;
+  });
+  const result = await commerce.getProductArchive("category", "default", "SLUG", "pl", "PL", ["pl"]);
+  assert.deepEqual(result.products.map(({ databaseId }) => databaseId), [1, 2]);
+  assert.equal(result.products[0].id, "product-0");
+});
 
 test("Store API archive fallback respects multilingual product routes", async () => {
   transport(() => ({ data: { archive: null } }), () => storeProducts);

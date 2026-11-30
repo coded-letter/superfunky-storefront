@@ -85,7 +85,7 @@ test("single-locale catalogs merge current Store API products with GraphQL produ
   const source = readFileSync(new URL("./commerce.ts", import.meta.url), "utf8");
   assert.match(source, /const storeApiProducts = configuredLanguageCodes\.length <= 1\s*\?\s*await getOptionalStoreApiCatalogProducts\("catalog"\)/);
   assert.match(source, /\.\.\.storeApiProducts\.filter/);
-  assert.match(source, /fetchRestArchiveNodes<StoreApiCatalogProduct>\(endpoint\)/);
+  assert.match(source, /fetchRestArchiveNodes<StoreApiCatalogProduct>\(url\.toString\(\)\)/);
   assert.match(source, /isRestRouteAvailable\(route\) !== true/);
   assert.match(source, /Store API \$\{context\} enrichment failed; preserving authoritative GraphQL data/);
 });

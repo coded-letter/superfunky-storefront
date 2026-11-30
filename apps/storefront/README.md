@@ -70,8 +70,11 @@ webhook after debounced public-content changes and on a configurable WP-Cron int
 
 Product category, tag, and brand archives can supplement empty or incomplete
 WooGraphQL product connections with products and taxonomy assignments from the
-public WooCommerce Store API. Product pages and catalog review shortcodes also
-use Store API reviews when their GraphQL review data is unavailable. GraphQL
+public WooCommerce Store API. Category archives use WooCommerce's category filter
+when the term ID is available, including products assigned to child categories
+and default categories omitted from individual product records. Product pages and
+catalog review shortcodes also use Store API reviews when their GraphQL review data
+is unavailable. GraphQL
 data remains authoritative when present; optional enrichment failures are
 logged and do not discard it. In multilingual storefronts, fallback archive
 products and catalog reviews are restricted to the selected language's route.
