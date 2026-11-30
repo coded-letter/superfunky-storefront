@@ -69,6 +69,26 @@ test("media-library PDF and GLB assets stay on the storefront domain", () => {
   );
 });
 
+test("sanitizes CMS markup during prerender when DOMParser exists without window", () => {
+  const browserWindow = globalThis.window;
+  Reflect.deleteProperty(globalThis, "window");
+  try {
+    const html = sanitizeCmsHtml(`
+      <a href="https://dev.superfunky.pro/wp-content/uploads/2026/08/guide.pdf?download=1#page=2" onclick="alert(1)">Guide</a>
+      <a href="https://cdn.example.test/guide.pdf">External</a>
+      <img src="https://dev.superfunky.pro/wp-content/uploads/2026/08/photo.jpg">
+    `);
+    const root = new DOMParser().parseFromString(html, "text/html");
+    const links = root.querySelectorAll("a");
+    assert.equal(links[0].getAttribute("href"), "/wp-content/uploads/2026/08/guide.pdf?download=1#page=2");
+    assert.equal(links[0].hasAttribute("onclick"), false);
+    assert.equal(links[1].getAttribute("href"), "https://cdn.example.test/guide.pdf");
+    assert.equal(root.querySelector("img")?.getAttribute("src"), "https://dev.superfunky.pro/wp-content/uploads/2026/08/photo.jpg");
+  } finally {
+    globalThis.window = browserWindow;
+  }
+});
+
 test("known docs behavior mounts after render and remounts after a route transition", () => {
   const root = document.querySelector<HTMLElement>("#cms-root")!;
   const cleanup = mountCmsBehaviors(root);

@@ -3021,7 +3021,7 @@ async function buildStaticContentHydrationAssets(routes, languages, generatedAt)
     try {
       if (productTypes.has(route.type)) {
         cacheKey = `product:${routeUri}`;
-        value = await getProductByUriOrSlug(routeUri);
+        value = await getProductByUriOrSlug(routeUri, languageCode);
       } else if (route.type === "Post") {
         const postUri = backendPostUriFromStorefrontPath(route.path);
         cacheKey = `post:${postUri}`;
@@ -3036,6 +3036,7 @@ async function buildStaticContentHydrationAssets(routes, languages, generatedAt)
           identifier.idType,
           languageCode,
           backendLanguageCode,
+          configuredLanguageCodes,
         );
       } else if (postTaxonomies.has(route.type)) {
         const taxonomy = postTaxonomies.get(route.type);

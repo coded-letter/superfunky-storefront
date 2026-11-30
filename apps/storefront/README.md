@@ -66,6 +66,18 @@ overwrite the storefront sitemap during postbuild.
 The WordPress Control Center's Build & Deploy settings can trigger the deployment
 webhook after debounced public-content changes and on a configurable WP-Cron interval.
 
+## WooCommerce compatibility
+
+Product category, tag, and brand archives can supplement empty or incomplete
+WooGraphQL product connections with products and taxonomy assignments from the
+public WooCommerce Store API. Product pages and catalog review shortcodes also
+use Store API reviews when their GraphQL review data is unavailable. GraphQL
+data remains authoritative when present; optional enrichment failures are
+logged and do not discard it. In multilingual storefronts, fallback archive
+products and catalog reviews are restricted to the selected language's route.
+The Store API routes must be publicly reachable from both the build host and
+the storefront for these fallbacks to work.
+
 ## Tailwind utilities in WordPress content
 
 Before Vite, the production build runs `scripts/generate-cms-tailwind-content.mjs`.

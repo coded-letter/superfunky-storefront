@@ -21,7 +21,7 @@ export function ProductTaxonomyArchivePage({ taxonomy }: { taxonomy: CommerceTax
   const t = useT();
   const { pathname } = useLocation();
   const { slug } = useParams();
-  const { languageCode, languageBackendCode } = useLanguage();
+  const { languageCode, languageBackendCode, configuredLanguageCodes } = useLanguage();
   const lastResolvedArchive = useRef<CmsProductArchive | null>(null);
   const currentIdentifier = resolveTaxonomyArchiveIdentifier(pathname, slug);
   const { data: archive, isLoading, isRevalidating, error } = useIncrementalData(
@@ -32,6 +32,7 @@ export function ProductTaxonomyArchivePage({ taxonomy }: { taxonomy: CommerceTax
       currentIdentifier.idType,
       languageCode,
       languageBackendCode,
+      configuredLanguageCodes,
     ),
   );
   if (archive) lastResolvedArchive.current = archive;
