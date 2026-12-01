@@ -13,11 +13,15 @@ test("route-specific static hydration accepts every public content cache family"
   const suffix = Date.now();
   const keys = [
     `commerce-data:v6:en:EN:${suffix}`,
+    `commerce-data:v7:en:EN:${suffix}`,
     `product:/product/example-${suffix}/`,
     `post:/example-${suffix}/`,
     `product-category:v2:URI:/pro-category/example-${suffix}/:en`,
     `product-tag:v2:URI:/pro-tag/example-${suffix}/:en`,
     `product-brand:v2:URI:/brand/example-${suffix}/:en`,
+    `product-category:v3:URI:/category/example-${suffix}/:en`,
+    `product-tag:v3:URI:/tag/example-${suffix}/:en`,
+    `product-brand:v3:URI:/brand/example-${suffix}/:en`,
     `post-category-archive:URI:/category/example-${suffix}/:en`,
     `post-tag-archive:URI:/tag/example-${suffix}/:en`,
     `author:v2:author-${suffix}:en:EN:en`,

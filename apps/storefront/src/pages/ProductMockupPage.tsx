@@ -11,6 +11,7 @@ import {
   useCart,
   useCurrency,
   useLayoutPreferences,
+  useLanguage,
   useT,
   useWishlist,
   type ProductGalleryImage,
@@ -39,10 +40,11 @@ export function ProductMockupPage() {
   const t = useT();
   const { pathname } = useLocation();
   const { slug } = useParams();
+  const { languageCode } = useLanguage();
   const identifier = pathname.startsWith("/shop/") && slug ? slug : pathname;
   const { data: product, isLoading, isRevalidating, error } = useIncrementalData(
     `product:${identifier}`,
-    () => getProductByUriOrSlug(identifier),
+    () => getProductByUriOrSlug(identifier, languageCode),
   );
   const normalizedProduct = product ? normalizeProductDetail(product) : null;
 

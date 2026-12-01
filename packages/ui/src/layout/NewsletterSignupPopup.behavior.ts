@@ -6,6 +6,22 @@ export type PopupState = {
 export const NEWSLETTER_POPUP_STORAGE_KEY = "funkycommerce-mailing-list-popup";
 export const NEWSLETTER_POPUP_OPEN_DELAY_MS = 6000;
 
+// Older CMS defaults lack a brand placeholder; leave all other custom copy intact.
+const LEGACY_POLISH_DEFAULT_BODY = "Dołącz do naszej listy insiderów, aby zyskać wcześniejszy dostęp, ekskluzywne oferty i wyselekcjonowane historie ze świata Superfunky.";
+
+export function resolveNewsletterPopupDescription(
+  description: string | undefined,
+  brandName: string | undefined,
+  translate: (key: string, replacements?: Record<string, string | number>) => string,
+): string {
+  if (description !== undefined) return description;
+  const resolvedBrandName = brandName?.trim() || "FunkyCommerce";
+  const localizedDefault = translate("newsletter.default_body", { brand: resolvedBrandName });
+  return localizedDefault === LEGACY_POLISH_DEFAULT_BODY
+    ? localizedDefault.replace("Superfunky", resolvedBrandName)
+    : localizedDefault;
+}
+
 const DEFAULT_POPUP_STATE: PopupState = {
   status: "idle",
   nextVisibleAt: null,

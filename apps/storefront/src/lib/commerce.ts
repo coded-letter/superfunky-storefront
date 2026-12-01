@@ -1,10 +1,12 @@
 import { parseLocalizedPrice } from "@funky/ui/src/locale/pricing.ts";
 import { resolveVariationSwatchColor } from "@funky/ui/src/catalog/variationSwatch.ts";
+import { normalizeDisplayLabel } from "@funky/ui/src/seo/htmlEntities.ts";
 import type { ProductCardData } from "@funky/ui";
 import type { ProductReview, ProductVariationCombo, ProductVariationOption } from "../pages/shared";
 import {
   graphqlRequest,
   hasOnlyMissingGraphqlFields,
+  backendPathFromUrl,
   restUrl,
   STOREFRONT_BACKEND_PROFILE,
 } from "@funky/sdk";
@@ -143,6 +145,7 @@ export type CmsCommerceCatalog = {
   brands: CmsProductTerm[];
   reviews: CmsCommerceReview[];
   hasMoreProducts: boolean;
+  enrichmentIncomplete?: boolean;
 };
 
 export type CmsProductArchive = {
@@ -162,6 +165,7 @@ export type CmsProductArchive = {
   siblings: CmsProductTerm[];
   children: CmsProductTerm[];
   seo: CmsPageSeo;
+  enrichmentIncomplete?: boolean;
 };
 
 type RawImage = {
@@ -299,6 +303,7 @@ type StoreApiCatalogProduct = {
   on_sale?: boolean;
   is_in_stock?: boolean;
   stock_quantity?: number | null;
+  review_count?: number;
   prices?: {
     price?: string;
     regular_price?: string;
@@ -324,6 +329,12 @@ type StoreApiCatalogProduct = {
     slug: string;
     link?: string;
   }[];
+  brands?: {
+    id: number;
+    name: string;
+    slug: string;
+    link?: string;
+  }[];
   attributes?: {
     id: number;
     name: string;
@@ -332,6 +343,17 @@ type StoreApiCatalogProduct = {
     terms?: { id: number; name: string; slug: string }[];
   }[];
   variations?: StoreApiVariation[];
+};
+
+type StoreApiReview = {
+  id: number;
+  product_id: number;
+  product_name: string;
+  product_permalink: string;
+  reviewer: string;
+  review: string;
+  rating: number;
+  date_created: string;
 };
 
 type StoreApiVariation = {
@@ -1137,9 +1159,31 @@ export async function getCommerceCatalog(
     firstPage = null;
     return page.products || { nodes: [], pageInfo: { hasNextPage: false } };
   });
-  const storeApiProducts = configuredLanguageCodes.length <= 1
+  const storeApiResult = configuredLanguageCodes.length <= 1
     ? await getOptionalStoreApiCatalogProducts("catalog")
-    : [];
+    : { products: [], incomplete: false };
+  const storeApiProducts = storeApiResult.products;
+  const graphqlReviews: CmsCommerceReview[] = data.reviews?.nodes.flatMap((review) => {
+    const product = review.commentedOn?.node;
+    if (
+      !product?.title
+      || !product.uri
+      || !matchesCommerceRouteLanguage(product.uri, requestedLanguageCode, configuredLanguageCodes)
+    ) return [];
+    return [{
+      id: review.id,
+      databaseId: review.databaseId,
+      author: review.author?.node.name?.trim() || "Anonymous",
+      content: htmlToText(review.content || ""),
+      date: review.date || "",
+      rating: normalizeRating(review.rating),
+      productTitle: product.title,
+      productUri: product.uri,
+    }];
+  }) || [];
+  const storeApiReviews = graphqlReviews.length
+    ? []
+    : await getOptionalStoreApiReviews("catalog");
   const graphqlProductKeys = new Set(graphqlProducts.flatMap((product) => [
     product.databaseId ? `id:${product.databaseId}` : "",
     product.slug ? `slug:${product.slug}` : "",
@@ -1154,7 +1198,7 @@ export async function getCommerceCatalog(
 
   return {
     requestedLanguageCode,
-    languageCode: usesSourceLanguageFallback ? COMMERCE_SOURCE_LANGUAGE : languageCodeUsed,
+    languageCode: usesSourceLanguageFallback && configuredLanguageCodes.length > 1 ? COMMERCE_SOURCE_LANGUAGE : languageCodeUsed,
     usesSourceLanguageFallback,
     products: catalogProducts.map(mapProductCard),
     categories: mapCatalogTerms(
@@ -1169,26 +1213,23 @@ export async function getCommerceCatalog(
       usesSourceLanguageFallback ? undefined : languageCodeUsed,
       (product) => product.productBrands?.nodes,
     ),
-    reviews:
-      data.reviews?.nodes.flatMap((review) => {
-        const product = review.commentedOn?.node;
-        if (
-          !product?.title
-          || !product.uri
-          || !matchesCommerceRouteLanguage(product.uri, requestedLanguageCode, configuredLanguageCodes)
-        ) return [];
-        return [{
-          id: review.id,
-          databaseId: review.databaseId,
-          author: review.author?.node.name?.trim() || "Anonymous",
-          content: htmlToText(review.content || ""),
-          date: review.date || "",
-          rating: normalizeRating(review.rating),
-          productTitle: product.title,
-          productUri: product.uri,
-        }];
-      }) || [],
+    reviews: graphqlReviews.length ? graphqlReviews : storeApiReviews.flatMap((review) =>
+        review.product_name
+        && review.product_permalink
+        && matchesCommerceRouteLanguage(
+          storefrontPathFromUrl(review.product_permalink, ""),
+          requestedLanguageCode,
+          configuredLanguageCodes,
+        )
+          ? [{
+              ...mapStoreApiReview(review),
+              productTitle: htmlToText(review.product_name),
+              productUri: storefrontPathFromUrl(review.product_permalink, ""),
+            }]
+          : [],
+      ).slice(0, 20),
     hasMoreProducts: hasMore,
+    ...(storeApiResult.incomplete ? { enrichmentIncomplete: true } : {}),
   };
 }
 
@@ -1200,12 +1241,12 @@ export function mapStoreApiCatalogProduct(product: StoreApiCatalogProduct): RawP
     altText: image.alt || "",
     title: image.name || "",
   }] : []);
-  const mapTerm = (term: NonNullable<StoreApiCatalogProduct["categories"]>[number]): RawTerm => ({
+  const mapTerm = (term: NonNullable<StoreApiCatalogProduct["categories"]>[number], base: string): RawTerm => ({
     id: `store-api-term:${term.id}`,
     databaseId: term.id,
     name: term.name,
     slug: term.slug,
-    uri: storefrontPathFromUrl(term.link, `/product-category/${term.slug}/`),
+    uri: storefrontPathFromUrl(term.link, `/${base}/${term.slug}/`),
   });
   const price = (value?: string) => {
     if (!value) return null;
@@ -1233,9 +1274,9 @@ export function mapStoreApiCatalogProduct(product: StoreApiCatalogProduct): RawP
     onSale: product.on_sale === true,
     image: images[0] || null,
     galleryImages: { nodes: images.slice(1) },
-    productCategories: { nodes: (product.categories || []).map(mapTerm) },
-    productTags: { nodes: (product.tags || []).map(mapTerm) },
-    productBrands: { nodes: [] },
+    productCategories: { nodes: (product.categories || []).map((term) => mapTerm(term, "product-category")) },
+    productTags: { nodes: (product.tags || []).map((term) => mapTerm(term, "product-tag")) },
+    productBrands: { nodes: (product.brands || []).map((term) => mapTerm(term, "product-brand")) },
     price: price(product.prices?.price),
     regularPrice: price(product.prices?.regular_price),
     salePrice: product.on_sale ? price(product.prices?.sale_price) : null,
@@ -1245,34 +1286,62 @@ export function mapStoreApiCatalogProduct(product: StoreApiCatalogProduct): RawP
   };
 }
 
-async function getStoreApiCatalogProducts(): Promise<RawProductCard[]> {
+async function getStoreApiCatalogProducts(categoryId?: number): Promise<RawProductCard[]> {
   const route = "/wc/store/v1/products";
-  if (await isRestRouteAvailable(route) !== true) return [];
+  const availability = await isRestRouteAvailable(route);
+  if (availability === false) return [];
+  if (availability === null) throw new Error("WooCommerce Store API route discovery is unavailable");
   const endpoint = restUrl(route);
   if (!endpoint) return [];
-  const products = await fetchRestArchiveNodes<StoreApiCatalogProduct>(endpoint);
+  const url = new URL(endpoint);
+  if (categoryId !== undefined) url.searchParams.set("category", String(categoryId));
+  const products = await fetchRestArchiveNodes<StoreApiCatalogProduct>(url.toString());
   return products.map(mapStoreApiCatalogProduct);
 }
 
-async function getOptionalStoreApiCatalogProducts(context: string): Promise<RawProductCard[]> {
+async function getOptionalStoreApiCatalogProducts(context: string): Promise<{ products: RawProductCard[]; incomplete: boolean }> {
   try {
-    return await getStoreApiCatalogProducts();
+    return { products: await getStoreApiCatalogProducts(), incomplete: false };
   } catch (error) {
     console.warn(
       `[commerce] WooCommerce Store API ${context} enrichment failed; preserving authoritative GraphQL data.`,
       error,
     );
+    return { products: [], incomplete: true };
+  }
+}
+
+async function getOptionalStoreApiReviews(context: string, productId?: number): Promise<StoreApiReview[]> {
+  try {
+    const route = "/wc/store/v1/products/reviews";
+    if (await isRestRouteAvailable(route) !== true) return [];
+    const endpoint = restUrl(route);
+    if (!endpoint) return [];
+    const url = new URL(endpoint);
+    if (productId !== undefined) url.searchParams.set("product_id", String(productId));
+    const reviews = await fetchRestArchiveNodes<StoreApiReview>(url.toString());
+    return productId === undefined ? reviews : reviews.filter((review) => review.product_id === productId);
+  } catch (error) {
+    console.warn(`[commerce] WooCommerce Store API ${context} reviews unavailable; preserving GraphQL data.`, error);
     return [];
   }
 }
 
+function mapStoreApiReview(review: StoreApiReview): ProductReview {
+  return {
+    id: `store-api-review:${review.id}`,
+    databaseId: review.id,
+    author: htmlToText(review.reviewer || "") || "Anonymous",
+    content: htmlToText(review.review || ""),
+    date: review.date_created || "",
+    parentId: null,
+    parentDatabaseId: null,
+    rating: normalizeRating(review.rating),
+  };
+}
+
 function storefrontPathFromUrl(value: string | undefined, fallback: string): string {
-  if (!value) return fallback;
-  try {
-    return new URL(value).pathname || fallback;
-  } catch {
-    return fallback;
-  }
+  return backendPathFromUrl(value, fallback);
 }
 
 export function matchesCommerceRouteLanguage(
@@ -1299,7 +1368,7 @@ export async function getFeaturedProducts(
 
   do {
     const preferCoreQueries = shouldPreferCoreGraphqlQueries(STOREFRONT_BACKEND_PROFILE);
-    const data = await requestCommerceWithFallbackChain<FeaturedProductsResult>(
+    const data: FeaturedProductsResult | null = await requestCommerceWithFallbackChain<FeaturedProductsResult>(
       graphqlRequest,
       preferCoreQueries
         ? [CORE_FEATURED_PRODUCT_QUERY]
@@ -1358,7 +1427,10 @@ export async function getProductBrandDirectory(
 }
 
 /** Accepts either a WooCommerce product slug or a `/product/<slug>/` URI. */
-export async function getProductByUriOrSlug(identifier: string): Promise<CmsProductDetail | null> {
+export async function getProductByUriOrSlug(
+  identifier: string,
+  languageCode = COMMERCE_SOURCE_LANGUAGE,
+): Promise<CmsProductDetail | null> {
   const slug = productSlugFromIdentifier(identifier);
   if (!slug) return null;
   const primaryQuery = shouldPreferCoreGraphqlQueries(STOREFRONT_BACKEND_PROFILE)
@@ -1372,9 +1444,12 @@ export async function getProductByUriOrSlug(identifier: string): Promise<CmsProd
     { slug },
     isMissingProductOptionalFieldSchemaError,
   );
-  if (!data?.product) return getStoreApiProductDetail(slug);
+  if (!data?.product) return getStoreApiProductDetail(slug, languageCode);
 
   const product = await loadRemainingProductReviews(data.product);
+  const fallbackReviews = product.reviews?.nodes.length
+    ? []
+    : await getOptionalStoreApiReviews("product", product.databaseId);
   const variations = product.variations?.nodes || [];
   const attributes = mapAttributes(product.attributes?.nodes);
   const card = mapProductCard(product);
@@ -1393,7 +1468,7 @@ export async function getProductByUriOrSlug(identifier: string): Promise<CmsProd
     name: card.name,
     slug: product.slug || slug,
     uri: product.uri || `/product/${slug}/`,
-    languageCode: product.language?.code?.toLowerCase() || COMMERCE_SOURCE_LANGUAGE,
+    languageCode: product.language?.code?.toLowerCase() || languageCode,
     translations:
       product.translations?.flatMap((translation) =>
         translation?.uri && translation.language?.code
@@ -1420,7 +1495,7 @@ export async function getProductByUriOrSlug(identifier: string): Promise<CmsProd
     upsells: product.upsell?.nodes.map(mapProductCard) || [],
     crossSells: product.crossSell?.nodes.map(mapProductCard) || [],
     reviews:
-      product.reviews?.nodes.map((review) => ({
+      product.reviews?.nodes.length ? product.reviews.nodes.map((review) => ({
         id: review.id,
         databaseId: review.databaseId,
         author: review.author?.node.name?.trim() || "Anonymous",
@@ -1429,14 +1504,14 @@ export async function getProductByUriOrSlug(identifier: string): Promise<CmsProd
         parentId: review.parentId,
         parentDatabaseId: review.parentDatabaseId,
         rating: normalizeRating(review.rating),
-      })) || [],
+      })) : fallbackReviews.map(mapStoreApiReview),
     seo: mapSeo(product.seo, product.funkycommercePublicRobots),
     externalButtonText: product.buttonText?.trim() || null,
     priceBehavior: normalizeProductPriceBehavior(product.priceBehavior),
   });
 }
 
-async function getStoreApiProductDetail(slug: string): Promise<CmsProductDetail | null> {
+async function getStoreApiProductDetail(slug: string, languageCode: string): Promise<CmsProductDetail | null> {
   if (await isRestRouteAvailable("/wc/store/v1/products") !== true) return null;
   const endpoint = restUrl(`wc/store/v1/products?slug=${encodeURIComponent(slug)}&per_page=1`);
   if (!endpoint) return null;
@@ -1450,6 +1525,7 @@ async function getStoreApiProductDetail(slug: string): Promise<CmsProductDetail 
   }
   const product = (payload as StoreApiCatalogProduct[])[0];
   if (!product || product.slug !== slug) return null;
+  const reviews = product.review_count === 0 ? [] : await getOptionalStoreApiReviews("product", product.id);
 
   const rawProduct = mapStoreApiCatalogProduct(product);
   const card = mapProductCard(rawProduct);
@@ -1513,7 +1589,7 @@ async function getStoreApiProductDetail(slug: string): Promise<CmsProductDetail 
     name: card.name,
     slug: product.slug,
     uri: rawProduct.uri || `/product/${slug}/`,
-    languageCode: COMMERCE_SOURCE_LANGUAGE,
+    languageCode,
     translations: [],
     card,
     shortDescriptionHtml: product.short_description || "",
@@ -1526,11 +1602,11 @@ async function getStoreApiProductDetail(slug: string): Promise<CmsProductDetail 
     variationCombos,
     categories: mapTerms(rawProduct.productCategories?.nodes),
     tags: mapTerms(rawProduct.productTags?.nodes),
-    brands: [],
+    brands: mapTerms(rawProduct.productBrands?.nodes),
     related: [],
     upsells: [],
     crossSells: [],
-    reviews: [],
+    reviews: reviews.map(mapStoreApiReview),
     seo: mapSeo(null, null),
     externalButtonText: null,
     priceBehavior: normalizeProductPriceBehavior(null),
@@ -1640,6 +1716,7 @@ export async function getProductArchive(
   idType: CommerceTaxonomyIdentifierType = "URI",
   languageCode = COMMERCE_SOURCE_LANGUAGE,
   backendLanguageCode = COMMERCE_SOURCE_LANGUAGE.toUpperCase(),
+  configuredLanguageCodes: readonly string[] = [],
 ): Promise<CmsProductArchive | null> {
   const initialFirst = ARCHIVE_BATCH_SIZE;
   const preferCoreQueries = shouldPreferCoreGraphqlQueries(STOREFRONT_BACKEND_PROFILE);
@@ -1690,7 +1767,7 @@ export async function getProductArchive(
     if (data?.archive) break;
   }
   if (!initialData?.archive || !resolvedQuery || !resolvedIdentifier) {
-    return getStoreApiProductArchive(taxonomy, normalizedIdentifier.slug, identifier, languageCode);
+    return getStoreApiProductArchive(taxonomy, normalizedIdentifier.slug, identifier, languageCode, configuredLanguageCodes);
   }
 
   const loadArchivePage = async (first: number, after: string | null): Promise<ArchiveResult> => {
@@ -1733,18 +1810,25 @@ export async function getProductArchive(
   );
 
   let storeApiArchive: CmsProductArchive | null = null;
+  let enrichmentIncomplete = false;
   try {
     storeApiArchive = await getStoreApiProductArchive(
       taxonomy,
       normalizedIdentifier.slug,
       identifier,
       languageCode,
+      configuredLanguageCodes,
+      initialData.archive,
     );
   } catch (error) {
+    enrichmentIncomplete = true;
     console.warn(
       `[commerce] WooCommerce Store API ${taxonomy} archive enrichment failed; preserving the GraphQL archive.`,
       error,
     );
+    if (typeof window !== "undefined" && products.length === 0 && (initialData.archive.count || 0) > 0) {
+      throw new Error(`The ${taxonomy} archive products could not be loaded from WooCommerce.`, { cause: error });
+    }
   }
   const productKeys = new Set(products.flatMap((product) => [
     product.databaseId ? `id:${product.databaseId}` : "",
@@ -1785,6 +1869,7 @@ export async function getProductArchive(
     siblings: mapTerms(initialData.siblings?.nodes, archiveLanguageCode || languageCode.trim().toLowerCase()),
     children: mapTerms(archive.children?.nodes, archiveLanguageCode || languageCode.trim().toLowerCase()),
     seo: mapTaxonomySeo(archive.seo || null),
+    ...(enrichmentIncomplete ? { enrichmentIncomplete: true } : {}),
   };
 }
 
@@ -1793,14 +1878,19 @@ async function getStoreApiProductArchive(
   slug: string,
   identifier: string,
   languageCode: string,
+  configuredLanguageCodes: readonly string[],
+  archive?: RawTerm,
 ): Promise<CmsProductArchive | null> {
-  if (taxonomy === "brand") return null;
-  const products = await getStoreApiCatalogProducts();
-  const termKey = taxonomy === "category" ? "productCategories" : "productTags";
+  const categoryId = taxonomy === "category" && Number.isSafeInteger(archive?.databaseId) && (archive?.databaseId ?? 0) > 0
+    ? archive?.databaseId
+    : undefined;
+  const products = await getStoreApiCatalogProducts(categoryId);
+  const termKey = taxonomy === "category" ? "productCategories" : taxonomy === "tag" ? "productTags" : "productBrands";
   const matchingProducts = products.filter((product) =>
-    product[termKey]?.nodes.some((term) => term.slug === slug),
+    (categoryId !== undefined || product[termKey]?.nodes.some((term) => term.slug === slug))
+    && matchesCommerceRouteLanguage(product.uri || "", languageCode, configuredLanguageCodes),
   );
-  const term = matchingProducts
+  const term = (categoryId !== undefined ? archive : undefined) || matchingProducts
     .flatMap((product) => product[termKey]?.nodes || [])
     .find((candidate) => candidate.slug === slug);
   if (!term) return null;
@@ -1875,20 +1965,21 @@ export function mapProductCard(product: RawProductCard): CmsProductCard {
     id: product.id,
     databaseId: product.databaseId,
     featured: product.featured === true,
-    href: product.uri || (product.slug ? `/product/${product.slug}/` : undefined),
+    href: backendPathFromUrl(product.uri || undefined, product.slug ? `/product/${product.slug}/` : ""),
     slug: product.slug || "",
-    uri: product.uri || (product.slug ? `/product/${product.slug}/` : ""),
+    uri: backendPathFromUrl(product.uri || undefined, product.slug ? `/product/${product.slug}/` : ""),
     categorySlugs: product.productCategories?.nodes.flatMap((term) => term.slug ? [term.slug] : []) || [],
     tagSlugs: product.productTags?.nodes.flatMap((term) => term.slug ? [term.slug] : []) || [],
     brandSlugs: product.productBrands?.nodes.flatMap((term) => term.slug ? [term.slug] : []) || [],
-    name: product.name?.trim() || "Untitled product",
+    name: normalizeDisplayLabel(product.name || "").trim() || "Untitled product",
     subtitle: htmlToText(product.shortDescription || "") || undefined,
     longDescription: htmlToText(product.description || "") || undefined,
     imageUrl: product.image?.sourceUrl || undefined,
     gallery: imageUrls.length ? imageUrls : undefined,
     brand: brand?.name || undefined,
     brandHref: brand?.uri || undefined,
-    category: category?.name || undefined,
+    category: category?.name ? normalizeDisplayLabel(category.name) : undefined,
+    categoryNames: product.productCategories?.nodes.flatMap((term) => term.name ? [normalizeDisplayLabel(term.name)] : []) || [],
     categoryHref: category?.uri || undefined,
     priceLabel: price,
     priceAmount,

@@ -340,7 +340,7 @@ export function sanitizeCmsHtml(html: string): string {
       if (!source) continue;
       const storefrontUrl = storefrontProxiedMediaUrl(source, {
         backendOrigin: BACKEND_ORIGIN,
-        baseUrl: window.location.href,
+        baseUrl: typeof window === "undefined" ? BACKEND_ORIGIN || "" : window.location.href,
       });
       if (storefrontUrl) element.setAttribute(attribute, storefrontUrl);
     }
@@ -454,6 +454,7 @@ export function mountCmsBehaviors(container: HTMLElement, showCodeControls = tru
       pendingCleanup?.();
     });
   }
+
   const requests = new Map<HTMLElement, Set<string>>();
 
   const addRequest = (element: HTMLElement, id: string) => {

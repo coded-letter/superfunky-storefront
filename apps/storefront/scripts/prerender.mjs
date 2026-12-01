@@ -76,6 +76,11 @@ const hasInteractiveStaticChrome = [configuredSiteHostname, configuredBackendHos
 );
 const graphqlEndpoint = process.env.VITE_GRAPHQL_ENDPOINT?.trim()
   || "https://dev.superfunky.pro/graphql";
+const backendBaseUrl = (() => {
+  const endpoint = new URL(graphqlEndpoint);
+  endpoint.pathname = endpoint.pathname.replace(/\/+$/, "");
+  return new URL(".", endpoint).toString();
+})();
 let defaultLanguage = process.env.VITE_DEFAULT_LANGUAGE?.trim().toLowerCase() || "en";
 const configuredBackendProfile = process.env.VITE_BACKEND_PROFILE?.trim().toLowerCase() || "full";
 const backendProfile = ["shell", "blog", "shop", "full"].includes(configuredBackendProfile)
@@ -1084,7 +1089,7 @@ async function discoverLanguages() {
       }));
     }
     try {
-      const response = await fetch(new URL("/wp-json/pll/v1/languages", graphqlEndpoint));
+      const response = await fetch(new URL("wp-json/pll/v1/languages", backendBaseUrl));
       if (response.ok) {
         const restLanguages = await response.json();
         if (!Array.isArray(restLanguages)) {
@@ -1141,7 +1146,7 @@ async function discoverLanguages() {
     }
   }
   try {
-    const response = await fetch(new URL("/wp-json/pll/v1/languages", graphqlEndpoint), {
+    const response = await fetch(new URL("wp-json/pll/v1/languages", backendBaseUrl), {
       signal: AbortSignal.timeout(10_000),
     });
     if (response.ok) {
@@ -1523,7 +1528,7 @@ async function discoverCmsRoutes({
 }
 
 async function discoverStoreApiProductRouteNodes() {
-  const endpoint = new URL("/wp-json/wc/store/v1/products?per_page=100", graphqlEndpoint);
+  const endpoint = new URL("wp-json/wc/store/v1/products?per_page=100", backendBaseUrl);
   const response = await fetch(endpoint, { signal: AbortSignal.timeout(20_000) });
   if (response.status === 404) return [];
   if (!response.ok) {
@@ -3012,10 +3017,11 @@ async function buildStaticContentHydrationAssets(routes, languages, generatedAt)
     const routeUri = route.path === "/" ? "/" : `${route.path.replace(/\/+$/, "")}/`;
     let cacheKey = "";
     let value = null;
+    let seeded = false;
     try {
       if (productTypes.has(route.type)) {
         cacheKey = `product:${routeUri}`;
-        value = await getProductByUriOrSlug(routeUri);
+        value = await getProductByUriOrSlug(routeUri, languageCode);
       } else if (route.type === "Post") {
         const postUri = backendPostUriFromStorefrontPath(route.path);
         cacheKey = `post:${postUri}`;
@@ -3023,13 +3029,14 @@ async function buildStaticContentHydrationAssets(routes, languages, generatedAt)
       } else if (productTaxonomies.has(route.type)) {
         const taxonomy = productTaxonomies.get(route.type);
         const identifier = resolveTaxonomyArchiveIdentifier(route.path);
-        cacheKey = `product-${taxonomy}:v2:${identifier.idType}:${identifier.identifier}:${languageCode}`;
+        cacheKey = `product-${taxonomy}:v3:${identifier.idType}:${identifier.identifier}:${languageCode}`;
         value = await getProductArchive(
           taxonomy,
           identifier.identifier,
           identifier.idType,
           languageCode,
           backendLanguageCode,
+          configuredLanguageCodes,
         );
       } else if (postTaxonomies.has(route.type)) {
         const taxonomy = postTaxonomies.get(route.type);
@@ -3039,6 +3046,10 @@ async function buildStaticContentHydrationAssets(routes, languages, generatedAt)
         const slug = route.path.split("/").filter(Boolean).at(-1) || "";
         cacheKey = `author:v2:${slug}:${languageCode}:${backendLanguageCode}:${configuredLanguageCodes.join(",")}`;
         value = await getAuthorArchive(slug, backendLanguageCode, languageCode, configuredLanguageCodes);
+      }
+      if (value?.enrichmentIncomplete) {
+        console.warn(`[hydration] Skipping incomplete archive seed for ${route.path}; runtime loading remains enabled.`);
+        continue;
       }
       if (cacheKey && value) {
         const routeHash = createHash("sha256").update(`${route.type}:${route.path}`).digest("hex").slice(0, 12);
@@ -3052,6 +3063,7 @@ async function buildStaticContentHydrationAssets(routes, languages, generatedAt)
           generatedAt,
         );
         if (asset) assets.set(route.path, asset);
+        seeded = true;
       }
     } catch (error) {
       if (isBackendTimeoutError(error)) {
@@ -3064,7 +3076,12 @@ async function buildStaticContentHydrationAssets(routes, languages, generatedAt)
         `[hydration] Route seed unavailable for ${route.path}: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
-    await new Promise((resolveDelay) => setTimeout(resolveDelay, STATIC_CONTENT_REQUEST_COOLDOWN_MS));
+    // A route-specific backend failure must not make the deploy appear stuck:
+    // runtime hydration remains available for that route, so only throttle
+    // requests after a successful seed.
+    if (seeded) {
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, STATIC_CONTENT_REQUEST_COOLDOWN_MS));
+    }
   }
   return assets;
 }
@@ -3152,7 +3169,7 @@ async function buildStaticHydrationAssets(languages, generatedAt) {
         enabled: commerceRoutesAvailable,
         load: () => getCommerceCatalog(languageCode, backendLanguageCode, configuredLanguageCodes),
         entries: (value) => [{
-          cacheKey: `commerce-data:v6:${languageCode}:${backendLanguageCode}`,
+          cacheKey: `commerce-data:v7:${languageCode}:${backendLanguageCode}`,
           value,
           dependencies: ["product:catalog", `translation:${languageCode}`],
         }],
@@ -3228,6 +3245,10 @@ async function buildStaticHydrationAssets(languages, generatedAt) {
         console.warn(
           `[hydration] ${task.name} seed unavailable for ${languageCode}: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`,
         );
+        continue;
+      }
+      if (result.value?.enrichmentIncomplete) {
+        console.warn(`[hydration] Skipping incomplete ${task.name} seed for ${languageCode}; runtime loading remains enabled.`);
         continue;
       }
       languageAssets[task.name] = await writeStaticHydrationAsset(

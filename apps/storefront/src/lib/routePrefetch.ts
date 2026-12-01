@@ -82,13 +82,14 @@ export async function prefetchStorefrontRoute(
   if (taxonomy) {
     const identifier = resolveTaxonomyArchiveIdentifier(pathname);
     await prefetchIncrementalData(
-      `product-${taxonomy}:v2:${identifier.idType}:${identifier.identifier}:${languageCode}`,
+      `product-${taxonomy}:v3:${identifier.idType}:${identifier.identifier}:${languageCode}`,
       () => getProductArchive(
         taxonomy,
         identifier.identifier,
         identifier.idType,
         languageCode,
         languageBackendCode,
+        languageCodes,
       ),
     );
     return;
@@ -121,7 +122,7 @@ export async function prefetchStorefrontRoute(
   const shopProduct = pathname.match(/^\/shop\/(?!category\/|tag\/|brand\/)([^/]+)\/?$/);
   if (shopProduct || /^\/product\//.test(pathname)) {
     const identifier = shopProduct?.[1] || pathname;
-    await prefetchIncrementalData(`product:${identifier}`, () => getProductByUriOrSlug(identifier));
+    await prefetchIncrementalData(`product:${identifier}`, () => getProductByUriOrSlug(identifier, languageCode));
     return;
   }
 
@@ -144,6 +145,6 @@ export async function prefetchStorefrontRoute(
   } else if (node?.type === "Post") {
     await prefetchIncrementalData(`post:${uri}`, () => getPostByUri(uri));
   } else if (node?.type === "Product") {
-    await prefetchIncrementalData(`product:${pathname}`, () => getProductByUriOrSlug(pathname));
+    await prefetchIncrementalData(`product:${pathname}`, () => getProductByUriOrSlug(pathname, languageCode));
   }
 }
