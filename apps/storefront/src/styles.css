@@ -1616,3 +1616,187 @@ a[href="#waitlist"][class*="bg-"] {
   code[class*="language-"] .token.class-name {
     color: #005cc5;
   }
+
+/*1ST TEST*/
+
+/* ==========================================
+   O NAS PAGE – DARK MODE IMPROVEMENTS
+   ========================================== */
+
+/* 1. HEADER */
+
+html.dark .sf-header {
+    background-color: rgba(16, 28, 27, 0.95) !important;
+    color: #F4F4F5 !important;
+    border-color: #344B46 !important;
+}
+
+
+/* 2. O NAS HERO */
+
+html.dark .wp-content-fragment
+.wp-block-group.alignfull.relative.w-full.bg-gradient-to-r:has(h1) {
+    background: #101C1B !important;
+    color: #F4F4F5 !important;
+}
+
+
+/* 3. NEWSLETTER SUBSCRIPTION CARD */
+
+html.dark .sf-footer section.relative.mx-auto.grid.max-w-xl.shadow-glow {
+    background: #101C1B !important;
+    color: #F4F4F5 !important;
+}
+
+/* DARK MODE – O NAS NEWSLETTER BANNER */
+
+html.dark .wp-content-fragment
+.wp-block-group.relative.w-full.overflow-hidden:has(.news-heading)
+.absolute.inset-0.bg-gradient-to-r {
+    background-image: linear-gradient(
+        to right,
+        #101C1B,
+        #153C36,
+        #164E4A
+    ) !important;
+}
+
+
+
+/* =====================================================
+   OFERTA PAGE – DARK MODE IMPROVEMENTS
+   ===================================================== */
+
+/* 1. ENQUIRY CTA BANNER – ZŁÓŻ ZAPYTANIE */
+
+html.dark .wp-content-fragment .triggerModal {
+    background: #101C1B !important;
+    color: #F4F4F5 !important;
+}
+
+
+/* 2. GOOGLE REVIEWS – MAIN SECTION */
+
+html.dark .wp-content-fragment
+.wp-block-group.alignfull:has(.opinion-card) section {
+    background-image: linear-gradient(
+        135deg,
+        #101C1B,
+        #153C36
+    ) !important;
+}
+
+
+/* 3. GOOGLE REVIEWS – INDIVIDUAL CARDS */
+
+html.dark .wp-content-fragment .opinion-card {
+    background: rgba(21, 60, 54, 0.75) !important;
+    color: #F4F4F5 !important;
+}
+
+
+/* 4. GOOGLE REVIEWS – CARD TEXT */
+
+html.dark .wp-content-fragment .opinion-card
+*:not(.opinion-avatar) {
+    color: #E4E4E7 !important;
+}
+
+
+/* 5. GOOGLE REVIEWS – HEADING */
+
+html.dark .wp-content-fragment
+.wp-block-group.alignfull:has(.opinion-card) h2 {
+    color: #F4F4F5 !important;
+}
+
+
+
+/* =====================================================
+   PORTFOLIO PAGE – DARK MODE
+   ===================================================== */
+
+/* Portfolio hero section */
+
+html.dark .wp-content-fragment
+> .wp-block-group.relative.w-full.bg-gradient-to-r:has(.wp-block-columns h1) {
+    background: #101C1B !important;
+    color: #F4F4F5 !important;
+}
+
+
+
+/* =====================================================
+   OFERTA – STRONY INTERNETOWE
+   DARK MODE: SERVICE CARDS
+   ===================================================== */
+
+html.dark .wp-container-core-group-is-layout-a5032ecb
+> .wp-container-core-group-is-layout-8836e766 {
+    background-color: #153C36 !important;
+    color: #F4F4F5 !important;
+}
+
+html.dark .wp-container-core-group-is-layout-a5032ecb
+> .wp-container-core-group-is-layout-8836e766 h1,
+html.dark .wp-container-core-group-is-layout-a5032ecb
+> .wp-container-core-group-is-layout-8836e766 h2,
+html.dark .wp-container-core-group-is-layout-a5032ecb
+> .wp-container-core-group-is-layout-8836e766 h3,
+html.dark .wp-container-core-group-is-layout-a5032ecb
+> .wp-container-core-group-is-layout-8836e766 h4,
+html.dark .wp-container-core-group-is-layout-a5032ecb
+> .wp-container-core-group-is-layout-8836e766 p,
+html.dark .wp-container-core-group-is-layout-a5032ecb
+> .wp-container-core-group-is-layout-8836e766 span {
+    color: #E4E4E7 !important;
+}
+
+
+
+/* BUG FIX – Blog – Neumorphic UI Dark Mode */
+
+html.dark .wp-content-fragment
+.wp-block-column:has(#neo-toggle)
+> div.bg-\[\#e6edf3\] {
+    background: #101C1B !important;
+    color: #E4E4E7 !important;
+}
+
+html.dark .wp-content-fragment
+.wp-block-column:has(#neo-toggle)
+> div.bg-\[\#e6edf3\] :is(
+    button,
+    article,
+    [data-neoinput],
+    [data-toggle],
+    .knob
+) {
+    background-color: #153C36 !important;
+    color: #E4E4E7 !important;
+    border-color: #28584F !important;
+    box-shadow:
+        6px 6px 12px #0B1715,
+        -6px -6px 12px #1B4B43 !important;
+}
+
+html.dark .wp-content-fragment
+.wp-block-column:has(#neo-toggle)
+> div.bg-\[\#e6edf3\] :is(p, span, div) {
+    color: #E4E4E7;
+}
+
+html.dark .wp-content-fragment
+.wp-block-column:has(#neo-toggle) input {
+    color: #F4F4F5 !important;
+}
+
+html.dark .wp-content-fragment
+.wp-block-column:has(#neo-toggle) input::placeholder {
+    color: #A1A1AA !important;
+}
+
+html.dark .wp-content-fragment
+.wp-block-column:has(#neo-toggle) svg {
+    color: #A1A1AA !important;
+}
