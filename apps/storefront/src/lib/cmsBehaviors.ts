@@ -387,7 +387,9 @@ export function sanitizeCmsHtml(html: string): string {
         else element.removeAttribute("style");
         const originalDeclarations = attribute.value.split(";").filter((declaration) => declaration.trim()).length;
         const retainedDeclarations = sanitized.split(";").filter((declaration) => declaration.trim()).length;
-        if (retainedDeclarations < originalDeclarations) blockedStyleAttributes += 1;
+        if (retainedDeclarations < originalDeclarations) {
+  blockedStyleAttributes += 1;
+}
       }
     }
     if (isShellWrapper) element.removeAttribute("data-funky-cms-wrapper");
