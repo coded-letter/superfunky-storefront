@@ -294,6 +294,53 @@ function StorefrontChromeShell({
     };
   }, [storefrontConfig?.branding.iconUrl]);
 
+  useEffect(() => {
+    const storeName = storefrontConfig?.branding.storeName.trim();
+    const iconUrl = storefrontConfig?.branding.iconUrl;
+    if (!storeName && !iconUrl) return;
+    const link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+    if (!link) return;
+    const originalHref = link.getAttribute("href");
+    if (!originalHref) return;
+    let cancelled = false;
+    let objectUrl: string | null = null;
+    fetch(originalHref)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((manifest: Record<string, unknown> | null) => {
+        if (cancelled || !manifest) return;
+        const origin = window.location.origin;
+        const absolute = (value: unknown) => (typeof value === "string" ? new URL(value, origin).href : value);
+        const branded: Record<string, unknown> = {
+          ...manifest,
+          id: absolute(manifest.id ?? "/"),
+          start_url: absolute(manifest.start_url ?? "/"),
+          scope: absolute(manifest.scope ?? "/"),
+        };
+        if (storeName) {
+          branded.name = storeName;
+          branded.short_name = storeName.length > 12 ? storeName.slice(0, 12).trim() : storeName;
+        }
+        if (iconUrl) {
+          const src = new URL(iconUrl, origin).href;
+          branded.icons = [
+            { src, sizes: "192x192 512x512", purpose: "any" },
+            { src, sizes: "192x192 512x512", purpose: "maskable" },
+          ];
+          delete branded.shortcuts;
+        } else if (Array.isArray(manifest.icons)) {
+          branded.icons = manifest.icons.map((icon: Record<string, unknown>) => ({ ...icon, src: absolute(icon.src) }));
+        }
+        objectUrl = URL.createObjectURL(new Blob([JSON.stringify(branded)], { type: "application/manifest+json" }));
+        link.setAttribute("href", objectUrl);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      link.setAttribute("href", originalHref);
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [storefrontConfig?.branding.storeName, storefrontConfig?.branding.iconUrl]);
+
   // Dark mode is applied at the document root (see ThemeContext), so no local
   // wrapper class is needed here — this keeps every descendant (including anything
   // rendered outside this tree, e.g. portals) and the native scrollbar in sync.

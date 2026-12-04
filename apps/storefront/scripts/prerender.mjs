@@ -621,9 +621,9 @@ function frontendUrl(value, fallbackPath = "/") {
 
 function renderSeoHead(route, configuredSiteName = "FunkyCommerce") {
   const canonical = frontendUrl(route.canonical, route.path);
+  const siteName = route.opengraphSiteName?.trim() || configuredSiteName || "FunkyCommerce";
   const description = route.description?.trim() || `Explore ${siteName}.`;
   const title = route.title?.trim() || siteName;
-  const siteName = route.opengraphSiteName?.trim() || configuredSiteName || "FunkyCommerce";
   const robots = route.robots || (route.indexable ? "index, follow" : "noindex, follow");
   const image = route.image;
   const imageType = image?.type || imageTypeFromUrl(image?.url);
@@ -3437,6 +3437,48 @@ function injectBuildScripts(html) {
     .replace("</body>", `${footerContent ? `    ${footerContent}\n` : ""}  </body>`);
 }
 
+function manifestIconType(url) {
+  const extension = url.split(/[?#]/)[0].match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase();
+  return {
+    png: "image/png",
+    svg: "image/svg+xml",
+    webp: "image/webp",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    ico: "image/x-icon",
+  }[extension];
+}
+
+// Brand the PWA manifest per project instead of shipping the default Superfunky identity.
+async function writeProjectManifest(chromeConfig) {
+  const manifestPath = resolve(outputDirectory, "manifest.webmanifest");
+  let manifest;
+  try {
+    manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  } catch {
+    return;
+  }
+  const name = chromeConfig.storeName?.trim();
+  if (name) {
+    manifest.name = name;
+    manifest.short_name = name.length > 12 ? name.slice(0, 12).trim() : name;
+  }
+  if (chromeConfig.tagline?.trim()) manifest.description = chromeConfig.tagline.trim();
+  manifest.lang = defaultLanguage;
+  if (chromeConfig.iconUrl) {
+    const type = manifestIconType(chromeConfig.iconUrl);
+    manifest.icons = [
+      { src: chromeConfig.iconUrl, sizes: "192x192 512x512", ...(type ? { type } : {}), purpose: "any" },
+      { src: chromeConfig.iconUrl, sizes: "192x192 512x512", ...(type ? { type } : {}), purpose: "maskable" },
+    ];
+    manifest.shortcuts = (manifest.shortcuts || []).map((shortcut) => ({
+      ...shortcut,
+      icons: [{ src: chromeConfig.iconUrl, sizes: "192x192", ...(type ? { type } : {}) }],
+    }));
+  }
+  await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+}
+
 async function writeControlledFile(path, enabled, content) {
   const target = resolve(outputDirectory, path);
   if (!enabled) {
@@ -3817,6 +3859,8 @@ const sitemapXml = [
   "",
 ].join("\n");
 await writeControlledFile("sitemap.xml", staticGenerationConfig.sitemapEnabled, sitemapXml);
+
+await writeProjectManifest(staticChromeConfig);
 
 await writeControlledFile("robots.txt", staticGenerationConfig.robotsEnabled, staticGenerationConfig.robotsTxt);
 

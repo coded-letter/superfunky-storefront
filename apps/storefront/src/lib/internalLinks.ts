@@ -86,7 +86,7 @@ export function classifyAnchor(
   if (NATIVE_PROTOCOLS.has(url.protocol) || !["http:", "https:"].includes(url.protocol)) {
     return { kind: "native", reason: "protocol" };
   }
-  if (isStorefrontProxiedMediaPath(url.pathname)) {
+  if (isStorefrontProxiedMediaPath(url.pathname) || /\.pdf$/i.test(url.pathname)) {
     return { kind: "native", reason: "media-asset" };
   }
 

@@ -60,7 +60,32 @@ async function cacheSuccessfulResponse(request, response) {
 // actual push payload; this handler only renders it. Payload shape is up to the
 // backend integration — this defensively falls back to generic copy if fields are
 // missing so a minimal/legacy payload still shows *something* readable.
+// Per-project identity comes from the generated manifest so notifications never show
+// another project's name or icon.
+async function readBrandDefaults() {
+  const fallback = { name: "Superfunky", icon: "/icons/app/icon-192.png" };
+  try {
+    const response = await fetch("/manifest.webmanifest", { cache: "no-cache" });
+    if (!response.ok) return fallback;
+    const manifest = await response.json();
+    const icons = Array.isArray(manifest.icons) ? manifest.icons : [];
+    const icon = icons.find((entry) => entry && entry.purpose === "any" && typeof entry.src === "string" && !entry.src.endsWith(".svg"))
+      || icons.find((entry) => entry && typeof entry.src === "string");
+    return {
+      name: typeof manifest.name === "string" && manifest.name ? manifest.name : fallback.name,
+      icon: icon ? icon.src : fallback.icon,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
 self.addEventListener("push", (event) => {
+  event.waitUntil(handlePush(event));
+});
+
+async function handlePush(event) {
+  const brand = await readBrandDefaults();
   let payload = {};
   try {
     payload = event.data ? event.data.json() : {};
@@ -69,7 +94,7 @@ self.addEventListener("push", (event) => {
   }
 
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) payload = {};
-  const title = typeof payload.title === "string" ? payload.title.slice(0, 120) : "Superfunky";
+  const title = typeof payload.title === "string" ? payload.title.slice(0, 120) : brand.name;
   const requestedUrl = typeof payload.url === "string" ? payload.url : "/";
   let safeUrl = "/";
   try {
@@ -80,8 +105,8 @@ self.addEventListener("push", (event) => {
   }
   const options = {
     body: typeof payload.body === "string" ? payload.body.slice(0, 240) : "You have a new notification.",
-    icon: typeof payload.icon === "string" ? payload.icon : "/icons/app/icon-192.png",
-    badge: typeof payload.badge === "string" ? payload.badge : "/icons/app/icon-192.png",
+    icon: typeof payload.icon === "string" ? payload.icon : brand.icon,
+    badge: typeof payload.badge === "string" ? payload.badge : brand.icon,
     image: typeof payload.image === "string" ? payload.image : undefined,
     tag: typeof payload.tag === "string" ? payload.tag.slice(0, 64) : "funkycommerce-notification",
     data: { ...(payload.data && typeof payload.data === "object" ? payload.data : {}), url: safeUrl },
@@ -90,8 +115,8 @@ self.addEventListener("push", (event) => {
     renotify: Boolean(payload.tag),
   };
 
-  event.waitUntil(self.registration.showNotification(title, options));
-});
+  await self.registration.showNotification(title, options);
+}
 
 // Focuses an already-open tab on the target URL if one exists, otherwise opens a new
 // one — standard "deep link back into the SPA" pattern for notification taps.

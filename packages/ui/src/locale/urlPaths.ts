@@ -4,6 +4,13 @@ export function usesLanguagePrefixes(languageCodes: readonly string[]): boolean 
 
 const LANGUAGE_INDEPENDENT_PATHS = new Set(["shortcodes", "layout-studio"]);
 
+const STATIC_ASSET_PATH =
+  /^\/wp-content\/|\.(?:avif|css|csv|gif|ico|jpe?g|js|json|mp3|mp4|pdf|png|svg|txt|webmanifest|webm|webp|woff2?|xml|zip|glb)$/i;
+
+function isStaticAssetPath(path: string): boolean {
+  return STATIC_ASSET_PATH.test(path.replace(/^\/[a-z]{2}(?:[-_][a-z0-9]+)*(?=\/wp-content\/)/i, ""));
+}
+
 function splitPathSuffix(value: string): [string, string] {
   const suffixAt = value.search(/[?#]/);
   return suffixAt < 0 ? [value, ""] : [value.slice(0, suffixAt), value.slice(suffixAt)];
@@ -17,6 +24,7 @@ export function normalizeLanguagePath(
   if (!value.startsWith("/") || value.startsWith("//")) return value;
   const [rawPath, suffix] = splitPathSuffix(value);
   const path = rawPath || "/";
+  if (isStaticAssetPath(path)) return value;
   const codes = [...new Set(configuredLanguageCodes.map((code) => code.trim().toLowerCase()).filter(Boolean))];
   const segments = path.split("/").filter(Boolean);
   const first = segments[0]?.toLowerCase();
