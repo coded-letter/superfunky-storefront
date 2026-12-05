@@ -6,6 +6,7 @@ import {
   classifyAnchor,
   mountHashAnchorScroll,
   mountSmartLinkNavigation,
+  normalizeContentHref,
   shouldAvoidPrefetch,
 } from "./internalLinks.ts";
 import { normalizeLanguagePath } from "../../../../packages/ui/src/locale/urlPaths.ts";
@@ -39,6 +40,7 @@ test("classifies relative, same-origin, language, query, and backend content URL
     to: "/en/documentation/next/?page=2#details",
     mappedFromBackend: false,
   });
+
   assert.equal(classify("https://store.test/pl/sklep/?sort=new").kind, "internal");
   const rootAnchor = classify("/#faq");
   assert.equal(rootAnchor.kind, "internal");
@@ -64,6 +66,63 @@ test("classifies relative, same-origin, language, query, and backend content URL
     assert.equal(taxonomy.to, "/pro-category/plugins/");
     assert.equal(taxonomy.mappedFromBackend, true);
   }
+});
+
+test("handles subdirectory backend documents and application links without treating them as content routes", () => {
+  const environment = {
+    storefrontOrigin: "https://store.test",
+    backendOrigin: "https://colorcloud.dev",
+    backendBasePath: "/aqua-bar-wp",
+    baseUrl: "https://store.test/pl/",
+  };
+  const pdf = "https://colorcloud.dev/aqua-bar-wp/wp-content/uploads/2026/11/sheet-1.pdf?download=1#page=2";
+  assert.equal(normalizeContentHref(pdf, environment), "/wp-content/uploads/2026/11/sheet-1.pdf?download=1#page=2");
+  assert.equal(
+    normalizeContentHref("https://colorcloud.dev/aqua-bar-wp/wp-admin/edit.php", environment),
+    "https://colorcloud.dev/aqua-bar-wp/wp-admin/edit.php",
+  );
+  const anchor = dom.window.document.createElement("a");
+  anchor.href = "https://colorcloud.dev/aqua-bar-wp/wp-admin/edit.php";
+  assert.equal(classifyAnchor(anchor, { ...environment, currentUrl: dom.window.location.href }).kind, "native");
+  anchor.href = "https://colorcloud.dev/aqua-bar-wp/about/";
+  const content = classifyAnchor(anchor, { ...environment, currentUrl: dom.window.location.href });
+  assert.equal(content.kind, "internal");
+  if (content.kind === "internal") assert.equal(content.to, "/about/");
+});
+
+test("smart navigation keeps root and subdirectory downloads on the unprefixed uploads proxy", () => {
+  const root = dom.window.document.querySelector("#root")!;
+  root.innerHTML = `
+    <a id="pdf" href="https://colorcloud.dev/aqua-bar-wp/wp-content/uploads/2026/11/sheet-1.pdf?download=1#page=2">PDF</a>
+    <a id="docx" href="https://colorcloud.dev/aqua-bar-wp/wp-content/uploads/2026/11/report.docx">DOCX</a>
+    <a id="custom" href="/wp-content/uploads/2026/11/file.custom">Custom</a>
+    <a id="external" href="https://cdn.example.test/report.docx">External</a>
+  `;
+  const cleanup = mountSmartLinkNavigation({
+    document: dom.window.document,
+    window: dom.window as unknown as Window,
+    backendOrigin: "https://colorcloud.dev",
+    backendBasePath: "/aqua-bar-wp",
+    normalizeTo: (to) => normalizeLanguagePath(to, "pl", ["en", "pl"]),
+    navigate: () => assert.fail("PDF links must not use SPA navigation"),
+    prefetch: () => assert.fail("PDF links must not prefetch routes"),
+  });
+  assert.equal(root.querySelector("#pdf")?.getAttribute("href"), "/wp-content/uploads/2026/11/sheet-1.pdf?download=1#page=2");
+  assert.equal(root.querySelector("#docx")?.getAttribute("href"), "/wp-content/uploads/2026/11/report.docx");
+  assert.equal(root.querySelector("#custom")?.getAttribute("href"), "/wp-content/uploads/2026/11/file.custom");
+  assert.equal(root.querySelector("#external")?.getAttribute("href"), "https://cdn.example.test/report.docx");
+  for (const anchor of root.querySelectorAll("a")) {
+    assert.equal(classifyAnchor(anchor, {
+      currentUrl: dom.window.location.href,
+      storefrontOrigin: dom.window.location.origin,
+      backendOrigin: "https://colorcloud.dev",
+      backendBasePath: "/aqua-bar-wp",
+    }).kind, "native");
+    const click = new dom.window.MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+    anchor.dispatchEvent(click);
+    assert.equal(click.defaultPrevented, false);
+  }
+  cleanup();
 });
 
 test("keeps routed hash scrolling active through prerender replacement", async () => {

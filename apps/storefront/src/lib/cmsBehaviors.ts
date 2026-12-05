@@ -1,6 +1,6 @@
 import { submitFormSubmission, submitNewsletterSubmission } from "./submissions.ts";
 import { addDefaultCmsIconDimensions } from "./cmsIconSizing.mjs";
-import { BACKEND_ORIGIN } from "@funky/sdk";
+import { BACKEND_BASE_PATH, BACKEND_ORIGIN } from "@funky/sdk";
 import { storefrontProxiedMediaUrl } from "./storefrontMediaAssets.ts";
 
 export type CmsBehaviorId = keyof typeof CMS_BEHAVIOR_REGISTRY;
@@ -340,7 +340,9 @@ export function sanitizeCmsHtml(html: string): string {
       if (!source) continue;
       const storefrontUrl = storefrontProxiedMediaUrl(source, {
         backendOrigin: BACKEND_ORIGIN,
+        backendBasePath: BACKEND_BASE_PATH,
         baseUrl: typeof window === "undefined" ? BACKEND_ORIGIN || "" : window.location.href,
+        includeAllUploads: attribute === "href",
       });
       if (storefrontUrl) element.setAttribute(attribute, storefrontUrl);
     }

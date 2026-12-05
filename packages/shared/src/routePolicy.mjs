@@ -27,6 +27,7 @@ export const DOCUMENT_BYPASS_PREFIXES = Object.freeze([
   "/icons",
   "/wp-admin",
   "/wp-json",
+  "/wp-content/uploads",
 ]);
 
 const DOCUMENT_BYPASS_PATHS = new Set([
@@ -42,7 +43,7 @@ const DOCUMENT_BYPASS_PATHS = new Set([
 ]);
 
 const STATIC_FILE_EXTENSION =
-  /\.(?:avif|css|csv|eot|gif|gz|ico|jpe?g|js|json|map|mp3|mp4|pdf|png|svg|txt|webmanifest|webm|webp|woff2?|xml|zip)$/i;
+  /\.(?:7z|avif|css|csv|doc|docx|eot|epub|gif|glb|gltf|gz|ico|jpe?g|js|json|m4a|map|mov|mp3|mp4|odp|ods|odt|ogg|pdf|png|ppt|pptx|rar|rtf|svg|tar|txt|wav|webmanifest|webm|webp|woff2?|xls|xlsx|xml|zip)$/i;
 
 function matchesPathPrefix(path, prefix) {
   return path === prefix || path.startsWith(`${prefix}/`);
@@ -165,6 +166,7 @@ export function classifyStorefrontRequest(request) {
   if (
     DOCUMENT_BYPASS_PATHS.has(normalizedPath)
     || DOCUMENT_BYPASS_PREFIXES.some((prefix) => matchesPathPrefix(normalizedPath, prefix))
+    || /^\/media\/[a-f0-9]{64}\//i.test(normalizedPath)
     || STATIC_FILE_EXTENSION.test(normalizedPath)
   ) {
     return { kind: "bypass", reason: "non-document", normalizedPath };

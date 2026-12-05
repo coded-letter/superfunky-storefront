@@ -49,7 +49,9 @@ afterEach(() => dom.window.close());
 test("media-library PDF and GLB assets stay on the storefront domain", () => {
   const html = sanitizeCmsHtml(`
     <a id="backend-pdf" href="https://dev.superfunky.pro/wp-content/uploads/2026/08/guide.pdf?download=1#page=2">Guide</a>
+    <a id="backend-docx" href="https://dev.superfunky.pro/wp-content/uploads/2026/08/report.docx?download=1">Report</a>
     <a-asset-item id="backend-model" src="https://dev.superfunky.pro/wp-content/uploads/2026/08/vending_machine.glb"></a-asset-item>
+    <img id="backend-image" src="https://dev.superfunky.pro/wp-content/uploads/2026/08/photo.jpg">
     <a id="external-pdf" href="https://cdn.example.test/guide.pdf">External</a>
   `);
   const root = document.createElement("div");
@@ -60,9 +62,14 @@ test("media-library PDF and GLB assets stay on the storefront domain", () => {
     "/wp-content/uploads/2026/08/guide.pdf?download=1#page=2",
   );
   assert.equal(
+    root.querySelector<HTMLAnchorElement>("#backend-docx")?.getAttribute("href"),
+    "/wp-content/uploads/2026/08/report.docx?download=1",
+  );
+  assert.equal(
     root.querySelector("#backend-model")?.getAttribute("src"),
     "/wp-content/uploads/2026/08/vending_machine.glb",
   );
+  assert.equal(root.querySelector("#backend-image")?.getAttribute("src"), "https://dev.superfunky.pro/wp-content/uploads/2026/08/photo.jpg");
   assert.equal(
     root.querySelector<HTMLAnchorElement>("#external-pdf")?.getAttribute("href"),
     "https://cdn.example.test/guide.pdf",

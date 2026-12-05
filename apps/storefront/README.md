@@ -51,6 +51,16 @@ Set `VITE_SITE_URL` to the public origin during the build (for example,
 The generated `dist/static-routes.json` records every static entry for deployment
 and cache-invalidation tooling.
 
+Links to WordPress media-library uploads (including PDF, Office documents, archives,
+images, and other file types) are served through generated Netlify proxy rules.
+Embedded PDF and GLB assets use the same proxy; other embedded media retains its
+original URL. For a subdirectory installation, set `VITE_GRAPHQL_ENDPOINT`
+to the endpoint within that installation, for example
+`https://wordpress.example/aqua-bar-wp/graphql/`. Both generated media links and
+existing `/wp-content/uploads/` URLs then proxy to that installation's uploads
+directory. The original filenames, including any numeric suffix, are preserved;
+the files remain on WordPress and are not copied into the storefront build.
+
 The same route inventory powers the visitor-facing `/sitemap` directory and the
 crawler-facing `/sitemap.xml`. Every public CMS route remains listed even when a
 site-wide SEO plugin applies temporary `noindex` metadata; that metadata is still

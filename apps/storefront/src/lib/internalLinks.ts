@@ -1,4 +1,5 @@
-import { isStorefrontProxiedMediaPath } from "./storefrontMediaAssets.ts";
+import { isStaticAssetPath } from "@funky/ui/src/locale/urlPaths.ts";
+import { isStorefrontUploadPath, storefrontProxiedMediaUrl } from "./storefrontMediaAssets.ts";
 
 export const NATIVE_LINK_ATTRIBUTE = "data-funky-native-link";
 
@@ -40,9 +41,18 @@ export function normalizeContentHref(
   try {
     const url = new URL(value, environment.baseUrl || environment.storefrontOrigin);
     if (!["http:", "https:"].includes(url.protocol)) return value;
+    if (url.origin === environment.backendOrigin) {
+      const mediaPath = storefrontProxiedMediaUrl(value, {
+        backendOrigin: environment.backendOrigin,
+        backendBasePath: environment.backendBasePath,
+        baseUrl: environment.baseUrl || environment.storefrontOrigin,
+        includeAllUploads: true,
+      });
+      if (mediaPath) return mediaPath;
+    }
     if (
       url.origin === environment.storefrontOrigin
-      || (url.origin === environment.backendOrigin && isBackendContentUrl(url))
+      || (url.origin === environment.backendOrigin && isBackendContentUrl(url, environment.backendBasePath))
     ) {
       const basePath = environment.backendBasePath?.replace(/\/+$/, "") || "";
       const path = basePath && (url.pathname === basePath || url.pathname.startsWith(`${basePath}/`))
@@ -86,21 +96,25 @@ export function classifyAnchor(
   if (NATIVE_PROTOCOLS.has(url.protocol) || !["http:", "https:"].includes(url.protocol)) {
     return { kind: "native", reason: "protocol" };
   }
-  if (isStorefrontProxiedMediaPath(url.pathname) || /\.pdf$/i.test(url.pathname)) {
+  if (isStorefrontUploadPath(url.pathname) || isStaticAssetPath(url.pathname)) {
     return { kind: "native", reason: "media-asset" };
   }
 
   const mappedFromBackend = Boolean(
     environment.backendOrigin
     && url.origin === environment.backendOrigin
-    && isBackendContentUrl(url),
+    && isBackendContentUrl(url, environment.backendBasePath),
   );
   if (url.origin !== environment.storefrontOrigin && !mappedFromBackend) {
     return { kind: "native", reason: "external-origin" };
   }
 
   if (mappedFromBackend) {
-    url = new URL(`${url.pathname}${url.search}${url.hash}`, environment.storefrontOrigin);
+    const basePath = environment.backendBasePath?.replace(/\/+$/, "") || "";
+    const pathname = basePath && url.pathname.startsWith(`${basePath}/`)
+      ? url.pathname.slice(basePath.length)
+      : url.pathname;
+    url = new URL(`${pathname}${url.search}${url.hash}`, environment.storefrontOrigin);
   }
 
   const current = new URL(environment.currentUrl);
@@ -193,9 +207,13 @@ export function mountHashAnchorScroll({
   };
 }
 
-function isBackendContentUrl(url: URL): boolean {
+function isBackendContentUrl(url: URL, backendBasePath = ""): boolean {
+  const basePath = backendBasePath.replace(/\/+$/, "");
+  const pathname = basePath && url.pathname.startsWith(`${basePath}/`)
+    ? url.pathname.slice(basePath.length)
+    : url.pathname;
   return (
-    !NON_CONTENT_BACKEND_PATHS.some((pattern) => pattern.test(url.pathname))
+    !NON_CONTENT_BACKEND_PATHS.some((pattern) => pattern.test(pathname))
     && !url.searchParams.has("rest_route")
     && !url.searchParams.has("download_file")
   );
@@ -285,6 +303,7 @@ export function mountSmartLinkNavigation({
       currentUrl: window.location.href,
       storefrontOrigin: window.location.origin,
       backendOrigin,
+      backendBasePath,
     }, { allowNewContext });
     if (classification.kind !== "internal") return null;
     const to = normalizeTo(classification.to);

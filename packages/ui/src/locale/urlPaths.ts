@@ -5,10 +5,11 @@ export function usesLanguagePrefixes(languageCodes: readonly string[]): boolean 
 const LANGUAGE_INDEPENDENT_PATHS = new Set(["shortcodes", "layout-studio"]);
 
 const STATIC_ASSET_PATH =
-  /^\/wp-content\/|\.(?:avif|css|csv|gif|ico|jpe?g|js|json|mp3|mp4|pdf|png|svg|txt|webmanifest|webm|webp|woff2?|xml|zip|glb)$/i;
+  /^\/wp-content\/|\.(?:7z|avif|css|csv|doc|docx|eot|epub|gif|glb|gltf|gz|ico|jpe?g|js|json|m4a|map|mov|mp3|mp4|odp|ods|odt|ogg|pdf|png|ppt|pptx|rar|rtf|svg|tar|txt|wav|webmanifest|webm|webp|woff2?|xls|xlsx|xml|zip)$/i;
 
-function isStaticAssetPath(path: string): boolean {
-  return STATIC_ASSET_PATH.test(path.replace(/^\/[a-z]{2}(?:[-_][a-z0-9]+)*(?=\/wp-content\/)/i, ""));
+export function isStaticAssetPath(path: string): boolean {
+  const [pathname] = splitPathSuffix(path);
+  return STATIC_ASSET_PATH.test(pathname.replace(/^\/[a-z]{2}(?:[-_][a-z0-9]+)*(?=\/wp-content\/)/i, ""));
 }
 
 function splitPathSuffix(value: string): [string, string] {

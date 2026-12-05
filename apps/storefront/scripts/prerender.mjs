@@ -19,6 +19,7 @@ import { stripBootstrapOverlay } from "./static-html.mjs";
 import { buildStaticRouteRegistryEntries, resolveStaticRouteRegistryPath } from "./static-route-registry.mjs";
 import { sanitizeCmsHtml, sanitizeCmsStyleAttribute } from "../src/lib/cmsBehaviors.ts";
 import { storefrontProxiedMediaUrl } from "../src/lib/storefrontMediaAssets.ts";
+import { mediaDocumentProxyRule, rewriteStaticProxiedMediaUrls } from "./media-document-proxy.mjs";
 import { mapMenuItems } from "../src/lib/menuMapping.ts";
 import {
   getMegaMenuConfiguration,
@@ -1648,7 +1649,13 @@ async function resolveSvgIntrinsicSize(source) {
 
 async function optimizeStaticCmsHtml(html, { placeholders = false } = {}) {
   const normalizedHtml = addDefaultCmsIconDimensions(
-    rewriteStaticProxiedMediaUrls(normalizeStaticShortcodes(html, { placeholders }))
+    rewriteStaticProxiedMediaUrls(normalizeStaticShortcodes(html, { placeholders }), {
+      backendBaseUrl,
+      routes: publicMediaProxyRoutes,
+      normalizeUrl: storefrontProxiedMediaUrl,
+      decodeAttribute: decodeAttributeEntities,
+      escapeAttribute,
+    })
       .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "")
       .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
       .replace(/\s+srcdoc\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
@@ -1719,35 +1726,6 @@ async function optimizeStaticCmsHtml(html, { placeholders = false } = {}) {
         : source
     ),
   );
-}
-
-function rewriteStaticProxiedMediaUrls(html) {
-  if (!graphqlEndpoint) return html;
-  const backendOrigin = new URL(graphqlEndpoint).origin;
-  return html.replace(/\s(href|src)=(["'])(.*?)\2/gi, (attribute, name, quote, encodedUrl) => {
-    const storefrontUrl = storefrontProxiedMediaUrl(decodeAttributeEntities(encodedUrl), {
-      backendOrigin,
-      baseUrl: backendOrigin,
-    });
-    const opaqueUrl = storefrontUrl ? registerPublicMediaProxyRoute(storefrontUrl, backendOrigin) : null;
-    return storefrontUrl
-      ? ` ${name}=${quote}${escapeAttribute(opaqueUrl)}${quote}`
-      : attribute;
-  });
-}
-
-function registerPublicMediaProxyRoute(storefrontUrl, backendOrigin) {
-  const mediaUrl = new URL(storefrontUrl, backendOrigin);
-  const integrity = createHash("sha256").update(mediaUrl.pathname).digest("hex");
-  const filename = mediaUrl.pathname.split("/").pop() || "media";
-  const publicPath = `/media/${integrity}/${filename}`;
-  const existingTarget = publicMediaProxyRoutes.get(publicPath);
-  const target = `${backendOrigin}${mediaUrl.pathname}`;
-  if (existingTarget && existingTarget !== target) {
-    throw new Error(`Public media integrity collision for ${publicPath}`);
-  }
-  publicMediaProxyRoutes.set(publicPath, target);
-  return `${publicPath}${mediaUrl.search}${mediaUrl.hash}`;
 }
 
 function selectStaticPriorityImageIndex(html) {
@@ -2695,6 +2673,13 @@ function safeStaticHref(value) {
     const url = new URL(href);
     if (!["http:", "https:"].includes(url.protocol)) return "";
     if (graphqlEndpoint && url.origin === new URL(graphqlEndpoint).origin) {
+      const upload = storefrontProxiedMediaUrl(href, {
+        backendOrigin: url.origin,
+        backendBasePath: new URL(backendBaseUrl).pathname.replace(/\/+$/, ""),
+        baseUrl: backendBaseUrl,
+        includeAllUploads: true,
+      });
+      if (upload) return upload;
       return `${url.pathname}${url.search}${url.hash}`;
     }
     return url.href;
@@ -3537,7 +3522,7 @@ function renderRedirects(appleMerchantFileEnabled) {
     ? []
     : ["/.well-known/apple-developer-merchantid-domain-association  /index.html  404"];
   const mediaDocumentProxy = graphqlEndpoint
-    ? [`/wp-content/uploads/*  ${new URL(graphqlEndpoint).origin}/wp-content/uploads/:splat  200`]
+    ? [mediaDocumentProxyRule(backendBaseUrl)]
     : [];
   const opaqueMediaProxy = [...publicMediaProxyRoutes]
     .sort(([left], [right]) => left.localeCompare(right))

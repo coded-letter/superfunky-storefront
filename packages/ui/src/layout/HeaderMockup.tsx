@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { CurrencySwitcher, LanguageSwitcher, useT } from "../locale";
+import { isStaticAssetPath } from "../locale/urlPaths";
 import { useLayoutPreferences, useReadingList, useCart, useTheme, useWishlist } from "../state";
 import { CartDropdown } from "./CartDropdown";
 import { SearchAutocomplete, type SearchAutocompleteProps } from "./SearchAutocomplete";
@@ -499,7 +500,7 @@ export function HeaderMockup({
             key={menuItemKey(item)}
             to={item.href}
             end={item.href === "/"}
-            reloadDocument={isExternalHref(item.href)}
+            reloadDocument={isNativeMenuHref(item.href)}
             title={item.title}
             target={item.target}
             rel={menuItemRel(item)}
@@ -1021,7 +1022,7 @@ function MobileNavItem({ item, depth = 0 }: { item: HeaderNavItem; depth?: numbe
           <NavLink
             to={item.href}
             end={item.href === "/"}
-            reloadDocument={isExternalHref(item.href)}
+            reloadDocument={isNativeMenuHref(item.href)}
             title={item.title}
             target={item.target}
             rel={menuItemRel(item)}
@@ -1239,7 +1240,7 @@ function NavDropdownItem({ item }: { item: HeaderNavItem }) {
         <NavLink
           to={item.href}
           end
-          reloadDocument={isExternalHref(item.href)}
+          reloadDocument={isNativeMenuHref(item.href)}
           title={item.title}
           target={item.target}
           rel={menuItemRel(item)}
@@ -1313,7 +1314,7 @@ function MegaMenuColumn({ item }: { item: HeaderNavItem }) {
         role="menuitem"
         to={item.href}
         end={item.href === "/"}
-        reloadDocument={isExternalHref(item.href)}
+        reloadDocument={isNativeMenuHref(item.href)}
         title={item.title}
         target={item.target}
         rel={menuItemRel(item)}
@@ -1360,7 +1361,7 @@ function NavDropdownPanelItem({ item }: { item: HeaderNavItem }) {
           role="menuitem"
           to={item.href}
           end={item.href === "/"}
-          reloadDocument={isExternalHref(item.href)}
+          reloadDocument={isNativeMenuHref(item.href)}
           title={item.title}
           target={item.target}
           rel={menuItemRel(item)}
@@ -1389,7 +1390,7 @@ function NavDropdownPanelItem({ item }: { item: HeaderNavItem }) {
           role="menuitem"
           to={item.href}
           end={item.href === "/"}
-          reloadDocument={isExternalHref(item.href)}
+          reloadDocument={isNativeMenuHref(item.href)}
           title={item.title}
           target={item.target}
           rel={menuItemRel(item)}
@@ -1437,6 +1438,10 @@ function menuItemKey(item: HeaderNavItem): string {
 
 function isExternalHref(href: string): boolean {
   return /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(href);
+}
+
+function isNativeMenuHref(href: string): boolean {
+  return isExternalHref(href) || isStaticAssetPath(href);
 }
 
 function fragmentId(href: string): string | null {

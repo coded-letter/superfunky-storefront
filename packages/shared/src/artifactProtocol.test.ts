@@ -121,6 +121,10 @@ test("classifies public documents, private routes, and non-document bypasses", (
     classifyStorefrontRequest({ target: "/assets/app.js", localeCodes: [] }).kind,
     "bypass",
   );
+  for (const path of ["/files/report.docx", "/files/report.xlsx", "/wp-content/uploads/file.custom", `/media/${"a".repeat(64)}/file.custom`]) {
+    assert.equal(classifyStorefrontRequest({ target: path, localeCodes: [] }).kind, "bypass", path);
+  }
+  assert.equal(classifyStorefrontRequest({ target: "/media", localeCodes: [] }).kind, "public-artifact");
   assert.equal(
     classifyStorefrontRequest({ target: "/shop?currency=EUR", localeCodes: [] }).reason,
     "query",

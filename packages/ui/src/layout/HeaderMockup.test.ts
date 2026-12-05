@@ -5,6 +5,11 @@ import test from "node:test";
 const headerSource = readFileSync(new URL("HeaderMockup.tsx", import.meta.url), "utf8");
 const searchSource = readFileSync(new URL("SearchAutocomplete.tsx", import.meta.url), "utf8");
 
+test("all header menu variants use native navigation for file links", () => {
+  assert.equal((headerSource.match(/reloadDocument=\{isNativeMenuHref\(item\.href\)\}/g) || []).length, 6);
+  assert.match(headerSource, /return isExternalHref\(href\) \|\| isStaticAssetPath\(href\)/);
+});
+
 test("all header action visibility controls also govern the mobile drawer", () => {
   for (const control of [
     "showSearch",
