@@ -53,6 +53,7 @@ import { StorefrontPreloader } from "./components/StorefrontPreloader";
 import { DEFAULT_LOADER_CONFIGURATION, resolveThemeAwareLoaderConfiguration } from "./lib/loaderConfig";
 import { hasPendingVisibleContent } from "./lib/storefrontReadiness";
 import { getHomePage } from "./lib/pages";
+import { isDatedPostRoute } from "./lib/storefrontRouteClassification";
 import {
   canUseHomepageBlogSummary,
   canUseHomepageCommunityFeed,
@@ -571,6 +572,13 @@ function HomePageRoute() {
   );
 }
 
+function DatedPostRoute() {
+  const { year, month, day } = useParams();
+  return isDatedPostRoute(year, month, day)
+    ? <PostMockupPage />
+    : <ContentNodeRoute />;
+}
+
 /** Hydrates/reconciles the shared `LayoutPreferencesContext` from the canonical
  *  backend storefront `layout` configuration whenever navigation data loads or
  *  changes. Mounted inside `NavigationDataProvider` (which itself is nested inside
@@ -834,8 +842,8 @@ export function App() {
                     <Route path="/:language/author/:slug" element={<AuthorMockupPage />} />
                     <Route path="/blog/:slug" element={<PostMockupPage />} />
                     <Route path="/:language/blog/:slug" element={<PostMockupPage />} />
-                    <Route path="/:year/:month/:day/:slug" element={<PostMockupPage />} />
-                    <Route path="/:language/:year/:month/:day/:slug" element={<PostMockupPage />} />
+                    <Route path="/:year/:month/:day/:slug" element={<DatedPostRoute />} />
+                    <Route path="/:language/:year/:month/:day/:slug" element={<DatedPostRoute />} />
                     <Route path="/sitemap" element={<SitemapPage />} />
                     <Route path="/:language/sitemap" element={<SitemapPage />} />
                     <Route path="/cart" element={<StorefrontPageRoute routeKey="cart" fallback="/cart" />} />

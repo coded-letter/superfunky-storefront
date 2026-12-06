@@ -7,7 +7,7 @@ import { getPageByUri } from "../lib/pages";
 import {
   getStorefrontRouteRegistry,
   matchStorefrontRoute,
-  ROUTE_REGISTRY_CACHE_KEY,
+  routeRegistryCacheKey,
 } from "../lib/storefrontPaths";
 import { PageMockupPage } from "./PageMockupPage";
 import { PostCategoryMockupPage } from "./PostCategoryMockupPage";
@@ -23,7 +23,7 @@ import { WordPressSpecialPageContent } from "../components/WordPressSpecialPageC
 import { useCanonicalContentLanguage } from "../lib/useCanonicalContentLanguage";
 import { resolveContentLanguageFallback } from "../lib/contentLanguageFallback";
 import { resolveRouteLanguageSync } from "../lib/contentRouteLanguageSync";
-import { STOREFRONT_BACKEND_PROFILE } from "@funky/sdk";
+import { STOREFRONT_BACKEND_PROFILE, STOREFRONT_DEFAULT_LANGUAGE } from "@funky/sdk";
 import { shouldPreferCoreContentQueries } from "../lib/profileGraphqlCompatibility";
 import { markRouteDataReady, markRouteRequestStart } from "../lib/contentReadinessInstrumentation";
 import { artifactRouteHydrationEnabled } from "../lib/storefrontDocumentWarmup";
@@ -43,8 +43,8 @@ export function ContentNodeRoute() {
   const pageLookupCacheKey = `content-page-by-uri:v1:${uri}`;
   const useRouteRegistry = !shouldPreferCoreContentQueries(STOREFRONT_BACKEND_PROFILE);
   const { data: routeRegistry, isLoading: isLoadingRouteRegistry } = useIncrementalData(
-    `${ROUTE_REGISTRY_CACHE_KEY}:${configuredLanguageCodes[0] || "default"}`,
-    () => getStorefrontRouteRegistry(configuredLanguageCodes[0]),
+    routeRegistryCacheKey(configuredLanguageCodes[0] || STOREFRONT_DEFAULT_LANGUAGE, configuredLanguageCodes),
+    () => getStorefrontRouteRegistry(configuredLanguageCodes[0], configuredLanguageCodes),
     useRouteRegistry,
   );
   const matchedRoute = useRouteRegistry

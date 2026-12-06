@@ -30,6 +30,10 @@ export type RoutePageNode = {
   headlessShortcodes?: (string | null)[] | null;
 };
 
+export function isDatedPostRoute(year?: string, month?: string, day?: string): boolean {
+  return /^\d{4}$/.test(year || "") && /^\d{1,2}$/.test(month || "") && /^\d{1,2}$/.test(day || "");
+}
+
 export function resolveRoutePageUri(page: RoutePageNode): string | null {
   if (page.uri) return page.uri;
   return page.slug ? `/${page.slug}/` : null;

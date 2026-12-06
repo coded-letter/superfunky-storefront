@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 
 const prerenderSource = readFileSync(new URL("./prerender.mjs", import.meta.url), "utf8");
 const storefrontPathsSource = readFileSync(
-  new URL("../src/lib/storefrontPaths.ts", import.meta.url),
+  new URL("../src/lib/storefrontRouteRegistry.ts", import.meta.url),
   "utf8",
 );
 
@@ -96,5 +96,6 @@ test("resolveStaticRouteRegistryPath falls back to English, then any match, then
 test("prerender and runtime share the legal-page route registry cache key", () => {
   const runtimeKey = storefrontPathsSource.match(/ROUTE_REGISTRY_CACHE_KEY = "([^"]+)"/)?.[1];
   assert.ok(runtimeKey);
-  assert.match(prerenderSource, new RegExp(`cacheKey: \`${runtimeKey}:`));
+  assert.match(prerenderSource, /cacheKey: routeRegistryCacheKey\(/);
+  assert.match(runtimeKey, /^storefront-route-registry:v\d+$/);
 });

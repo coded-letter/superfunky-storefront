@@ -1,9 +1,7 @@
 import {
   normalizeLanguagePath,
-  resolvePathLanguageCode,
   resolveCanonicalLanguagePath,
   resolveCanonicalLanguageRoute,
-  resolveLocalizedPageUri,
   useLanguage,
   type CanonicalLanguageRouteResolution,
 } from "@funky/ui";
@@ -19,12 +17,12 @@ import {
   requestGraphqlWithCompatibility,
   type GraphqlCompatibilityRule,
 } from "./graphqlFieldFallback";
+import { type RoutePageNode, type StorefrontRouteKey } from "./storefrontRouteClassification";
 import {
-  classifyPageRouteKeys,
-  resolveRoutePageUri,
-  type RoutePageNode,
-  type StorefrontRouteKey,
-} from "./storefrontRouteClassification";
+  routeRegistryCacheKey,
+  routeRegistryEntriesForPage,
+  type RouteRegistryEntry,
+} from "./storefrontRouteRegistry";
 import { STOREFRONT_BACKEND_PROFILE } from "@funky/sdk";
 import {
   createCoreRouteRegistryQuery,
@@ -33,12 +31,8 @@ import {
 } from "./profileGraphqlCompatibility";
 
 export type { StorefrontRouteKey } from "./storefrontRouteClassification";
-
-export type RouteRegistryEntry = {
-  key: StorefrontRouteKey;
-  uri: string;
-  languageCode: string;
-};
+export { ROUTE_REGISTRY_CACHE_KEY, routeRegistryCacheKey } from "./storefrontRouteRegistry";
+export type { RouteRegistryEntry } from "./storefrontRouteRegistry";
 
 const EXPECTED_LOCALE_CODES = STOREFRONT_EXPECTED_LOCALES as readonly string[];
 
@@ -51,8 +45,6 @@ type RouteRegistryResult = {
     };
   } | null;
 };
-
-export const ROUTE_REGISTRY_CACHE_KEY = "storefront-route-registry:v10";
 
 const ROUTE_REGISTRY_QUERY = /* GraphQL */ `
   query StorefrontRouteRegistry($after: String) {
@@ -110,6 +102,7 @@ function normalizeLanguageCode(languageCode: string | null | undefined): string 
 
 export async function getStorefrontRouteRegistry(
   defaultLanguageCode = STOREFRONT_DEFAULT_LANGUAGE,
+  languageCodes: readonly string[] = EXPECTED_LOCALE_CODES,
 ): Promise<RouteRegistryEntry[]> {
   const entries: RouteRegistryEntry[] = [];
   let after: string | null = null;
@@ -129,30 +122,12 @@ export async function getStorefrontRouteRegistry(
     if (!pages) throw new Error("The storefront route registry query returned no pages");
 
     for (const page of pages.nodes) {
-      const fallbackPageUri = resolveRoutePageUri(page);
-      if (!fallbackPageUri) continue;
-      const languageCode = page.language?.code
-        ? normalizeLanguageCode(page.language.code)
-        : resolvePathLanguageCode(
-            fallbackPageUri,
-            EXPECTED_LOCALE_CODES,
-            defaultLanguageCode,
-            STOREFRONT_BACKEND_PROFILE === "blog",
-          );
-      const pageUri = resolveLocalizedPageUri(
-        page.uri,
-        page.slug,
-        languageCode,
-        EXPECTED_LOCALE_CODES,
-      );
-      if (!pageUri) continue;
-      for (const key of classifyPageRouteKeys(page)) {
-        entries.push({
-          key,
-          uri: normalizeUri(pageUri),
-          languageCode,
-        });
-      }
+      entries.push(...routeRegistryEntriesForPage(
+        page,
+        defaultLanguageCode,
+        languageCodes,
+        STOREFRONT_BACKEND_PROFILE === "blog",
+      ));
     }
 
     if (!pages.pageInfo.hasNextPage) break;
@@ -216,8 +191,8 @@ export function useResolvedStorefrontPath(
   const { configuredLanguageCodes, languageCode: selectedLanguageCode } = useLanguage();
   const languageCode = targetLanguageCode?.toLowerCase() || selectedLanguageCode;
   const { data: registry, isLoading } = useIncrementalData(
-    `${ROUTE_REGISTRY_CACHE_KEY}:${configuredLanguageCodes[0] || STOREFRONT_DEFAULT_LANGUAGE}`,
-    () => getStorefrontRouteRegistry(configuredLanguageCodes[0]),
+    routeRegistryCacheKey(configuredLanguageCodes[0] || STOREFRONT_DEFAULT_LANGUAGE, configuredLanguageCodes),
+    () => getStorefrontRouteRegistry(configuredLanguageCodes[0], configuredLanguageCodes),
     true,
   );
 
@@ -238,8 +213,8 @@ export function useResolvedStorefrontLanguageRoute(
 ): { resolution: CanonicalLanguageRouteResolution<StorefrontRouteKey> | null; isLoading: boolean } {
   const { configuredLanguageCodes, languageCode } = useLanguage();
   const { data: registry, isLoading } = useIncrementalData(
-    `${ROUTE_REGISTRY_CACHE_KEY}:${configuredLanguageCodes[0] || STOREFRONT_DEFAULT_LANGUAGE}`,
-    () => getStorefrontRouteRegistry(configuredLanguageCodes[0]),
+    routeRegistryCacheKey(configuredLanguageCodes[0] || STOREFRONT_DEFAULT_LANGUAGE, configuredLanguageCodes),
+    () => getStorefrontRouteRegistry(configuredLanguageCodes[0], configuredLanguageCodes),
     true,
   );
   return {
@@ -256,8 +231,8 @@ export function useResolvedStorefrontLanguageRoute(
 export function useMatchedStorefrontRouteKey(pathname: string): StorefrontRouteKey | null {
   const { configuredLanguageCodes } = useLanguage();
   const { data: registry } = useIncrementalData(
-    `${ROUTE_REGISTRY_CACHE_KEY}:${configuredLanguageCodes[0] || STOREFRONT_DEFAULT_LANGUAGE}`,
-    () => getStorefrontRouteRegistry(configuredLanguageCodes[0]),
+    routeRegistryCacheKey(configuredLanguageCodes[0] || STOREFRONT_DEFAULT_LANGUAGE, configuredLanguageCodes),
+    () => getStorefrontRouteRegistry(configuredLanguageCodes[0], configuredLanguageCodes),
     !shouldPreferCoreContentQueries(STOREFRONT_BACKEND_PROFILE),
   );
   return matchStorefrontRouteKey(registry || [], pathname);

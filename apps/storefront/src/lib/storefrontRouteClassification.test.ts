@@ -2,9 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   classifyPageRouteKeys,
+  isDatedPostRoute,
   resolveRoutePageUri,
   type RoutePageNode,
 } from "./storefrontRouteClassification.ts";
+
+test("dated post routes do not capture nested CMS pages", () => {
+  assert.equal(isDatedPostRoute("2026", "08", "27"), true);
+  assert.equal(isDatedPostRoute("2026", "8", "7"), true);
+  assert.equal(isDatedPostRoute("en", "offer", "copywriting-pl-en"), false);
+  assert.equal(isDatedPostRoute("offer", "copywriting-pl-en", "e-commerce-blogs"), false);
+});
 
 function page(overrides: Partial<RoutePageNode>): RoutePageNode {
   return {

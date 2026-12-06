@@ -46,6 +46,10 @@ connections when a plugin breaks the generic WordPress route connections. Builds
 instead of publishing a stable-route-only sitemap when complete route discovery remains
 unavailable.
 
+For multilingual sites, runtime route discovery uses the languages reported by
+WordPress to resolve translated application pages such as the posts index. Nested
+CMS page paths are resolved as pages unless their date segments match a post permalink.
+
 Set `VITE_SITE_URL` to the public origin during the build (for example,
 `https://shop.example.com`) to add absolute canonical URLs to generated pages.
 The generated `dist/static-routes.json` records every static entry for deployment

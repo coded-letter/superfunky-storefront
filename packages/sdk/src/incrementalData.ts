@@ -42,6 +42,7 @@ const hydrationCachePrefixes = [
   "navigation-assistant:v2:",
   "storefront-route-registry:v6:",
   "storefront-route-registry:v10:",
+  "storefront-route-registry:v11:",
   "commerce-data:v4:",
   "commerce-data:v6:",
   "commerce-data:v7:",

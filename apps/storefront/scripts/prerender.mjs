@@ -17,6 +17,7 @@ import { addDefaultCmsIconDimensions } from "../src/lib/cmsIconSizing.mjs";
 import { writeStaticWordPressStyleAssets } from "./static-wordpress-styles.mjs";
 import { stripBootstrapOverlay } from "./static-html.mjs";
 import { buildStaticRouteRegistryEntries, resolveStaticRouteRegistryPath } from "./static-route-registry.mjs";
+import { routeRegistryCacheKey } from "../src/lib/storefrontRouteRegistry.ts";
 import { sanitizeCmsHtml, sanitizeCmsStyleAttribute } from "../src/lib/cmsBehaviors.ts";
 import { storefrontProxiedMediaUrl } from "../src/lib/storefrontMediaAssets.ts";
 import { mediaDocumentProxyRule, rewriteStaticProxiedMediaUrls } from "./media-document-proxy.mjs";
@@ -3075,7 +3076,7 @@ async function writeStaticRouteRegistryAsset(entries, generatedAt) {
   return writeStaticHydrationAsset(
     "route-registry",
     [{
-      cacheKey: `storefront-route-registry:v10:${configuredLanguageCodes[0] || defaultLanguage}`,
+      cacheKey: routeRegistryCacheKey(configuredLanguageCodes[0] || defaultLanguage, configuredLanguageCodes),
       value: entries,
       dependencies: ["route:/", "translation:global"],
     }],
