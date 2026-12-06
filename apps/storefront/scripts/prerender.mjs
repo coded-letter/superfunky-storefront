@@ -44,6 +44,7 @@ import {
   hasOnlyMissingField,
   hasOnlyMissingRootField,
   hasOnlyUnknownTypes,
+  hasOnlyOptionalRouteSchemaErrors,
 } from "./optional-graphql.mjs";
 import {
   buildConfiguredFrontPageQuery,
@@ -1378,7 +1379,7 @@ async function discoverCmsRoutes({
     const commerceMetadataUnavailable = commerceRoutesAvailable && (
       (
         error instanceof GraphqlResponseError
-        && hasOnlyUnknownTypes(error.errors, COMMERCE_ROUTE_TYPES)
+        && hasOnlyOptionalRouteSchemaErrors(error.errors, COMMERCE_ROUTE_TYPES)
       )
       || (
         !backendLanguageFieldsAvailable
@@ -1397,6 +1398,7 @@ async function discoverCmsRoutes({
         discovery = await discoverGenericRouteNodesIndividually(
           {
             commerce: false,
+            communityLanguage: false,
             multilingual,
             publicRobots: publicRobotsSupported,
             specialPages: specialPagesSupported,
@@ -3030,7 +3032,7 @@ async function buildStaticContentHydrationAssets(routes, languages, generatedAt)
         value = await getPostTaxonomyArchive(taxonomy, routeUri, "URI", languageCode);
       } else if (route.type === "User") {
         const slug = route.path.split("/").filter(Boolean).at(-1) || "";
-        cacheKey = `author:v2:${slug}:${languageCode}:${backendLanguageCode}:${configuredLanguageCodes.join(",")}`;
+        cacheKey = `author:v3:${slug}:${languageCode}:${backendLanguageCode}:${configuredLanguageCodes.join(",")}`;
         value = await getAuthorArchive(slug, backendLanguageCode, languageCode, configuredLanguageCodes);
       }
       if (value?.enrichmentIncomplete) {
@@ -3165,7 +3167,7 @@ async function buildStaticHydrationAssets(languages, generatedAt) {
         enabled: backendProfile === "blog" || backendProfile === "full",
         load: () => getBlogData(languageCode, backendLanguageCode),
         entries: (value) => [{
-          cacheKey: `blog-data:v4:${languageCode}:${backendLanguageCode}`,
+          cacheKey: `blog-data:v5:${languageCode}:${backendLanguageCode}`,
           value,
           dependencies: ["post:archive", `translation:${languageCode}`],
         }],
@@ -3185,7 +3187,7 @@ async function buildStaticHydrationAssets(languages, generatedAt) {
         enabled: backendProfile === "full",
         load: () => getCommunityData(languageCode, backendLanguageCode),
         entries: (value) => [{
-          cacheKey: `community:v11:${languageCode}:${backendLanguageCode}:0:0`,
+          cacheKey: `community:v12:${languageCode}:${backendLanguageCode}:0:0`,
           value,
           dependencies: ["community:public", `translation:${languageCode}`],
         }],
@@ -3195,7 +3197,7 @@ async function buildStaticHydrationAssets(languages, generatedAt) {
         enabled: backendProfile !== "shell",
         load: () => getCommunityFeedData(languageCode, backendLanguageCode),
         entries: (value) => [{
-          cacheKey: `community:feed:v1:${languageCode}:${backendLanguageCode}:public:0`,
+          cacheKey: `community:feed:v2:${languageCode}:${backendLanguageCode}:public:0`,
           value,
           dependencies: ["community:public", `translation:${languageCode}`],
         }],

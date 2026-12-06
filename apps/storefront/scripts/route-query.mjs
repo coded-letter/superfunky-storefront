@@ -127,6 +127,7 @@ export function buildRoutesQuery({
   shopPages = false,
   translations = multilingual,
   seo = false,
+  communityLanguage = true,
 } = {}) {
   const selectedConnections = new Set(connections);
   const variables = [
@@ -172,7 +173,7 @@ export function buildRoutesQuery({
   `;
   const coreLanguageFields = multilingual
     ? `
-        ... on CommunityPost { language { code } }
+        ${communityLanguage ? "... on CommunityPost { language { code } }" : ""}
         ... on Post { language { code } }
       `
     : "";

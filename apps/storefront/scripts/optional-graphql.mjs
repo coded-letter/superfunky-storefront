@@ -31,3 +31,13 @@ export function hasOnlyUnknownTypes(errors, typeNames) {
     return match && normalizedTypeNames.has(match[1].toLowerCase());
   });
 }
+
+export function hasOnlyOptionalRouteSchemaErrors(errors, commerceTypeNames) {
+  if (!errors?.length) return false;
+  const normalizedTypeNames = new Set(commerceTypeNames.map((typeName) => typeName.toLowerCase()));
+  return errors.every(({ message }) => {
+    const unknownType = message.match(/unknown type "([^"]+)"/i);
+    if (unknownType) return normalizedTypeNames.has(unknownType[1].toLowerCase());
+    return /cannot query field "language" on type "communitypost"/i.test(message);
+  });
+}
