@@ -249,3 +249,27 @@ test("WordPress REST search avoids optional plugin fields and filters localized 
   });
   requestedUrls.slice(4).forEach((url) => assert.equal(url.searchParams.get("lang"), "pl"));
 });
+
+test("search results keep the language prefix for non-default routes only", () => {
+  const data: StorefrontSearchQueryResult = {
+    products: { nodes: [node("product", "Torba", "torba", "/pl/product/torba/")] },
+    posts: null,
+    pages: { nodes: [node("page", "O nas", "o-nas", "/pl/o-nas/")] },
+    postCategories: null,
+    postTags: null,
+    productCategories: { nodes: [node("category", "Akcesoria", "akcesoria")] },
+    productTags: null,
+    productBrands: null,
+    authors: null,
+    communityPosts: null,
+    communityTags: null,
+    communityMembers: null,
+  };
+  const hrefs = (route: string) =>
+    mapStorefrontSearchResults(data, "t", route, (key) => key, (value) => value, ["en", "pl"])
+      .map(({ href }) => href)
+      .sort();
+
+  assert.deepEqual(hrefs("pl"), ["/pl/o-nas/", "/pl/product/torba", "/pl/shop/category/akcesoria"]);
+  assert.deepEqual(hrefs("en"), ["/o-nas/", "/product/torba", "/shop/category/akcesoria"]);
+});

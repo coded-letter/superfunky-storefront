@@ -84,5 +84,5 @@ async function fetchStorefrontSearch(
   if (errors?.length) throw new Error(errors.map(({ message }) => message).join("; "));
   if (!data) throw new Error("The storefront search returned no data");
 
-  return mapStorefrontSearchResults(data, query, routeLanguageCode, t, normalizeDisplayLabel);
+  return mapStorefrontSearchResults(data, query, routeLanguageCode, t, normalizeDisplayLabel, STOREFRONT_EXPECTED_LOCALES);
 }

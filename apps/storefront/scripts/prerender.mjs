@@ -580,6 +580,8 @@ const DEFAULT_STATIC_GENERATION_CONFIG = {
   aiRankingSignals: "",
   aiFaqEnabled: false,
   aiFaqJson: "[]",
+  aiCatalogEnabled: false,
+  aiCatalogJson: "{}",
   aiDefenseEnabled: false,
   aiDefenseTxt: "",
   appleMerchantFile: "",
@@ -3858,6 +3860,8 @@ await writeControlledFile("ai-brand-voice.txt", staticGenerationConfig.aiBrandVo
 await writeControlledFile("ai-products.jsonld", staticGenerationConfig.aiProductsEnabled, staticGenerationConfig.aiProductsJsonld);
 await writeControlledFile("ai-ranking-signals.txt", staticGenerationConfig.aiRankingEnabled, staticGenerationConfig.aiRankingSignals);
 await writeControlledFile("ai-conversational-faq.json", staticGenerationConfig.aiFaqEnabled, staticGenerationConfig.aiFaqJson);
+await writeControlledFile("ai-catalog.json", staticGenerationConfig.aiCatalogEnabled, staticGenerationConfig.aiCatalogJson);
+await writeControlledFile(".well-known/ai-catalog.json", staticGenerationConfig.aiCatalogEnabled, staticGenerationConfig.aiCatalogJson);
 await writeControlledFile("ai-hallucination-defense.txt", staticGenerationConfig.aiDefenseEnabled, staticGenerationConfig.aiDefenseTxt);
 const appleMerchantFileEnabled = await writeAppleMerchantFile(staticGenerationConfig.appleMerchantFile);
 await writeFile(resolve(outputDirectory, "_redirects"), renderRedirects(appleMerchantFileEnabled));

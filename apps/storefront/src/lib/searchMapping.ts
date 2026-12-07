@@ -1,5 +1,6 @@
 import type { SearchResultItem, SearchResultType } from "@funky/ui";
 import { normalizeCommunityHandle } from "./communityProfiles.ts";
+import { normalizeLanguagePath } from "@funky/ui/src/locale/urlPaths.ts";
 import { storefrontPostPath } from "./postRoutePaths.mjs";
 
 type SearchNode = {
@@ -50,6 +51,7 @@ export function mapStorefrontSearchResults(
   routeLanguageCode: string,
   t: (key: string) => string = (key) => key,
   normalizeLabel: NormalizeLabel = (value) => value,
+  configuredLanguageCodes: readonly string[] = [],
 ): SearchResultItem[] {
   const languagePrefix = normalizeLanguagePrefix(routeLanguageCode);
   const results = [
@@ -83,7 +85,10 @@ export function mapStorefrontSearchResults(
     ),
   ];
 
-  return dedupeSearchResults(results);
+  return dedupeSearchResults(results.map((result) => ({
+    ...result,
+    href: normalizeLanguagePath(result.href, routeLanguageCode, configuredLanguageCodes),
+  })));
 }
 
 function mapContentResults(

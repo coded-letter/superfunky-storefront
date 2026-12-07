@@ -69,7 +69,7 @@ export async function searchWordPressRest(
     communityMembers: null,
   };
 
-  return mapStorefrontSearchResults(data, query, languageCode, t, normalizeLabel);
+  return mapStorefrontSearchResults(data, query, languageCode, t, normalizeLabel, expectedLocales);
 }
 
 async function searchRestResource(
