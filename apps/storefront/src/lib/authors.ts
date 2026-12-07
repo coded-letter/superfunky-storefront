@@ -5,9 +5,10 @@ import {
   AUTHOR_ARCHIVE_COMPATIBILITY_RULE,
   createCompatibleAuthorArchiveQuery,
 } from "./authorArchiveGraphqlCompatibility.ts";
-import { missingGraphqlFieldRule, requestGraphqlWithCompatibility } from "./graphqlFieldFallback.ts";
+import { requestGraphqlWithCompatibility } from "./graphqlFieldFallback.ts";
 import { shouldPreferCoreContentQueries } from "./profileGraphqlCompatibility.ts";
 import { ARCHIVE_BATCH_SIZE, fetchArchiveNodesInBatches } from "./archiveSettings.ts";
+import { getLocalizedAuthorBios } from "./localizedAuthorBios.ts";
 
 export type CmsAuthorArchive = {
   id: string;
@@ -30,7 +31,6 @@ type AuthorArchiveResult = {
     uri: string | null;
     name: string | null;
     description: string | null;
-    storefrontDescription?: string | null;
     avatar: { url: string | null } | null;
     communityCover: { url: string | null } | null;
   } | null;
@@ -52,7 +52,6 @@ const AUTHOR_ARCHIVE_QUERY = /* GraphQL */ `
       uri
       name
       description
-      storefrontDescription(language: $language)
       avatar(size: 192) {
         url
       }
@@ -86,7 +85,7 @@ export async function getAuthorArchive(
       first: ARCHIVE_BATCH_SIZE,
       after: null,
     },
-    [missingGraphqlFieldRule("storefrontDescription"), AUTHOR_ARCHIVE_COMPATIBILITY_RULE],
+    [AUTHOR_ARCHIVE_COMPATIBILITY_RULE],
   );
 
   if (errors?.length) throw new Error(errors.map(({ message }) => message).join("; "));
@@ -102,7 +101,7 @@ export async function getAuthorArchive(
         graphqlRequest,
         query,
         { slug, authorName: slug, language: backendLanguageCode, first, after },
-        [missingGraphqlFieldRule("storefrontDescription"), AUTHOR_ARCHIVE_COMPATIBILITY_RULE],
+        [AUTHOR_ARCHIVE_COMPATIBILITY_RULE],
       );
       if (result.errors?.length) throw new Error(result.errors.map(({ message }) => message).join("; "));
       if (!result.data) throw new Error("The author pagination query returned no data");
@@ -111,13 +110,14 @@ export async function getAuthorArchive(
     return page.posts || { nodes: [], pageInfo: { hasNextPage: false } };
   });
 
+  const bios = await getLocalizedAuthorBios([data.user.databaseId], languageCode);
   return {
     id: data.user.id,
     databaseId: data.user.databaseId,
     slug: data.user.slug || slug,
     uri: data.user.uri,
     name: data.user.name?.trim() || "Unknown author",
-    bio: data.user.storefrontDescription?.trim() || data.user.description?.trim() || "",
+    bio: bios.get(data.user.databaseId) || data.user.description?.trim() || "",
     avatarUrl: data.user.avatar?.url || null,
     // Reuses the canonical `_community_cover_attachment_id` user meta (via the
     // existing `communityCover` field) so authors and community members share one

@@ -9,8 +9,8 @@ export function CommunityAuthorDirectoryPage() {
   const t = useT();
   const { languageCode, languageBackendCode } = useLanguage();
   const { data, isLoading, error } = useIncrementalData(
-    `community-archive-data:v1:${languageCode}`,
-    () => getCommunityArchiveData(languageBackendCode),
+    `community-archive-data:v2:${languageCode}`,
+    () => getCommunityArchiveData(languageBackendCode, languageCode),
   );
 
   if (isLoading) return <ContentLoadingState label={t("loading.community_authors")} />;

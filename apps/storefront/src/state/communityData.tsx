@@ -37,7 +37,7 @@ export function CommunityDataProvider({
     [],
   );
   const rawDataState = useIncrementalData(
-    `community:${feedOnly ? "feed:v1" : "v11"}:${languageCode}:${languageBackendCode}:${feedOnly ? "public" : userId}:${revision}`,
+    `community:${feedOnly ? "feed:v2" : "v12"}:${languageCode}:${languageBackendCode}:${feedOnly ? "public" : userId}:${revision}`,
     () => feedOnly
       ? getCommunityFeedData(languageCode, languageBackendCode)
       : getCommunityData(languageCode, languageBackendCode),

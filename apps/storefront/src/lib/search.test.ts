@@ -271,5 +271,6 @@ test("search results keep the language prefix for non-default routes only", () =
       .sort();
 
   assert.deepEqual(hrefs("pl"), ["/pl/o-nas/", "/pl/product/torba", "/pl/shop/category/akcesoria"]);
-  assert.deepEqual(hrefs("en"), ["/o-nas/", "/product/torba", "/shop/category/akcesoria"]);
+  // Results that explicitly belong to another configured language are filtered out.
+  assert.deepEqual(hrefs("en"), ["/shop/category/akcesoria"]);
 });

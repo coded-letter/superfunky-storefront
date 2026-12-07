@@ -54,6 +54,13 @@ export function mapStorefrontSearchResults(
   configuredLanguageCodes: readonly string[] = [],
 ): SearchResultItem[] {
   const languagePrefix = normalizeLanguagePrefix(routeLanguageCode);
+  // Drop nodes whose backend URI explicitly belongs to another configured language.
+  data = Object.fromEntries(Object.entries(data).map(([key, value]) => {
+    const nodes = (value as { nodes?: SearchNode[] } | null | undefined)?.nodes;
+    return Array.isArray(nodes)
+      ? [key, { ...value, nodes: nodes.filter((node) => !belongsToOtherLanguage(node.uri ?? "", routeLanguageCode, configuredLanguageCodes)) }]
+      : [key, value];
+  })) as StorefrontSearchQueryResult;
   const results = [
     ...mapContentResults(data.products?.nodes, "product", t("search.type.product"), normalizeLabel, (node) =>
       resolveCanonicalPath("product", node.slug, node.uri)),
@@ -89,6 +96,17 @@ export function mapStorefrontSearchResults(
     ...result,
     href: normalizeLanguagePath(result.href, routeLanguageCode, configuredLanguageCodes),
   })));
+}
+
+function belongsToOtherLanguage(
+  href: string,
+  routeLanguageCode: string,
+  configuredLanguageCodes: readonly string[],
+): boolean {
+  if (!href.startsWith("/") || href.startsWith("//")) return false;
+  const prefix = href.split(/[?#]/, 1)[0].split("/").filter(Boolean)[0]?.toLowerCase();
+  const active = routeLanguageCode.trim().toLowerCase();
+  return Boolean(prefix && prefix !== active && configuredLanguageCodes.some((code) => code.trim().toLowerCase() === prefix));
 }
 
 function mapContentResults(

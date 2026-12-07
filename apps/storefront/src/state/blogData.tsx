@@ -17,7 +17,7 @@ export function BlogDataProvider({
 }) {
   const { languageCode, languageBackendCode } = useLanguage();
   const rawState = useIncrementalData(
-    `blog-data:${summaryOnly ? "summary:v1" : "v4"}:${languageCode}:${languageBackendCode}`,
+    `blog-data:${summaryOnly ? "summary:v1" : "v5"}:${languageCode}:${languageBackendCode}`,
     () => summaryOnly
       ? getBlogSummaryData(languageCode, languageBackendCode)
       : getBlogData(languageCode, languageBackendCode),

@@ -13,6 +13,10 @@ test("route-specific static hydration accepts every public content cache family"
   const suffix = Date.now();
   const keys = [
     `storefront-route-registry:v11:pl:pl,en:${suffix}`,
+    `blog-data:v5:en:EN:${suffix}`,
+    `community:v12:en:EN:0:0:${suffix}`,
+    `community:feed:v2:en:EN:public:0:${suffix}`,
+    `author:v3:author-${suffix}:en:EN:en`,
     `commerce-data:v6:en:EN:${suffix}`,
     `commerce-data:v7:en:EN:${suffix}`,
     `product:/product/example-${suffix}/`,

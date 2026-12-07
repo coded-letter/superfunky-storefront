@@ -11,8 +11,8 @@ export function AuthorDirectoryPage() {
   const { languageCode, languageBackendCode } = useLanguage();
   const blogPath = useStorefrontPath("blog", "/blog");
   const { data: authors, isLoading, error } = useIncrementalData(
-    `blog-author-directory:v1:${languageCode}`,
-    () => getBlogAuthorDirectory(languageBackendCode),
+    `blog-author-directory:v2:${languageCode}`,
+    () => getBlogAuthorDirectory(languageBackendCode, languageCode),
   );
 
   if (isLoading) return <ContentLoadingState label={t("loading.authors")} />;
