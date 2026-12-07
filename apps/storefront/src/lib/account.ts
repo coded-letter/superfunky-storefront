@@ -328,8 +328,9 @@ function applyUpdatedAvatar(token: string, avatar: AccountAvatar) {
   }
   invalidateIncrementalDataPrefix("community:");
   invalidateIncrementalDataPrefix("community-post:v6:");
-  invalidateIncrementalDataPrefix("community-archive-data:v1:");
-  invalidateIncrementalDataPrefix("author:v2:");
+  invalidateIncrementalDataPrefix("community-archive-data:v2:");
+  invalidateIncrementalDataPrefix("author:v3:");
+  invalidateIncrementalDataPrefix("blog-author-directory:");
   invalidateIncrementalDataPrefix("blog-data:");
 }
 

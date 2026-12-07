@@ -97,7 +97,7 @@ export async function prefetchStorefrontRoute(
   const publicArchive = publicArchiveForPath(pathname, languageCodes);
   if (publicArchive?.type === "author") {
     await prefetchIncrementalData(
-      `author:v2:${publicArchive.slug}:${languageCode}:${languageBackendCode}:${languageCodes.join(",")}`,
+      `author:v3:${publicArchive.slug}:${languageCode}:${languageBackendCode}:${languageCodes.join(",")}`,
       () => getAuthorArchive(
         publicArchive.slug,
         languageBackendCode,

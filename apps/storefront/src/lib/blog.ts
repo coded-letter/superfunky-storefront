@@ -22,6 +22,7 @@ import {
 import { filterLocalizedBlogNodes } from "./blogLocalization.ts";
 import { htmlToPlainText } from "./htmlText.ts";
 import { ARCHIVE_BATCH_SIZE, fetchArchiveNodesInBatches } from "./archiveSettings.ts";
+import { getLocalizedAuthorBios } from "./localizedAuthorBios.ts";
 
 export type CmsBlogTerm = {
   id: string;
@@ -327,13 +328,14 @@ export async function getBlogData(languageCode: string, backendLanguageCode: str
   });
   const localizedPosts = filterLocalizedBlogNodes(nodes, languageCode);
   const posts = localizedPosts.map(mapBlogPost);
+  const authors = await mapAuthors(localizedPosts, languageCode);
   return {
     posts,
     categories: restTerms?.[0]
       || mapListingTerms(filterLocalizedBlogNodes(data.categories?.nodes || [], languageCode)),
     tags: restTerms?.[1]
       || mapListingTerms(filterLocalizedBlogNodes(data.tags?.nodes || [], languageCode)),
-    authors: mapAuthors(localizedPosts),
+    authors,
     comments:
       data.comments?.nodes.flatMap((comment) => {
         const post = comment.commentedOn?.node;
@@ -390,7 +392,7 @@ export async function getBlogSummaryData(
   };
 }
 
-export async function getBlogAuthorDirectory(languageCode: string): Promise<CmsBlogAuthor[]> {
+export async function getBlogAuthorDirectory(backendLanguageCode: string, languageCode = backendLanguageCode): Promise<CmsBlogAuthor[]> {
   const posts: RawBlogPost[] = [];
   let after: string | null = null;
 
@@ -401,7 +403,7 @@ export async function getBlogAuthorDirectory(languageCode: string): Promise<CmsB
     const response: GraphqlResponse<BlogAuthorDirectoryResult> = await requestGraphqlWithCompatibility<BlogAuthorDirectoryResult>(
       graphqlRequest,
       query,
-      { language: languageCode, after },
+      { language: backendLanguageCode, after },
       BLOG_DATA_COMPATIBILITY_RULES,
     );
     const pageData: BlogAuthorDirectoryResult | null = response.data;
@@ -417,7 +419,7 @@ export async function getBlogAuthorDirectory(languageCode: string): Promise<CmsB
     after = pageData.posts.pageInfo.endCursor;
   } while (after);
 
-  return mapAuthors(filterLocalizedBlogNodes(posts, languageCode));
+  return mapAuthors(filterLocalizedBlogNodes(posts, languageCode), languageCode);
 }
 
 function mapListingTerms(terms: RawBlogListingTerm[] | undefined): CmsBlogTerm[] {
@@ -436,8 +438,9 @@ function mapListingTerms(terms: RawBlogListingTerm[] | undefined): CmsBlogTerm[]
   return [...mapped.values()];
 }
 
-function mapAuthors(posts: RawBlogPost[] | undefined): CmsBlogAuthor[] {
+async function mapAuthors(posts: RawBlogPost[] | undefined, languageCode: string): Promise<CmsBlogAuthor[]> {
   const authors = new Map<string, CmsBlogAuthor>();
+  const authorIds = new Map<string, number>();
   posts?.forEach((post) => {
     const author = post.author?.node;
     if (!author) return;
@@ -455,7 +458,13 @@ function mapAuthors(posts: RawBlogPost[] | undefined): CmsBlogAuthor[] {
       avatarUrl: author.avatar?.url || null,
       postCount: 1,
     });
+    authorIds.set(author.id, author.databaseId);
   });
+  const localizedBios = await getLocalizedAuthorBios([...authorIds.values()], languageCode);
+  for (const author of authors.values()) {
+    const id = authorIds.get(author.id);
+    if (id !== undefined) author.bio = localizedBios.get(id) || author.bio;
+  }
   return [...authors.values()].sort((left, right) => right.postCount - left.postCount);
 }
 

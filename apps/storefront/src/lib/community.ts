@@ -13,6 +13,7 @@ import { filterTranslationCandidates } from "./translationCandidates.ts";
 import { communityHandleFromUser, isCommunityArchiveAuthor } from "./communityProfiles.ts";
 import { resolveCommerceProductType } from "@funky/commerce";
 import { mapPublicEngagementRating, type PublicEngagementRatingSummary } from "./engagementRatings.ts";
+import { getLocalizedAuthorBios } from "./localizedAuthorBios.ts";
 import {
   removeGraphqlFieldSelections,
   removeNestedGraphqlFieldSelections,
@@ -1120,6 +1121,7 @@ export async function getCommunityData(languageCode: string, backendLanguageCode
       const members = new Map(
         [...rawMembers.map(mapMember), ...community.members].map((member) => [member.databaseId, member]),
       );
+      await localizeCommunityBios([...members.values()], languageCode, auth?.authToken);
       return {
         ...community,
         members: Array.from(members.values()),
@@ -1227,6 +1229,7 @@ export async function getCommunityData(languageCode: string, backendLanguageCode
     }];
   });
 
+  await localizeCommunityBios(members, languageCode, auth?.authToken);
   return { posts, members, marketplaceItems, profilesPublicEnabled, followersEnabled };
 }
 
@@ -1260,6 +1263,7 @@ export async function getCommunityFeedData(
     return [mapCommunityPost(post, member)];
   }), backendLanguageCode || languageCode).slice(0, 12);
 
+  await localizeCommunityBios(members, languageCode);
   return {
     posts,
     members,
@@ -1342,6 +1346,7 @@ export async function getCommunityProfile(
   const profile = data?.communityProfileByHandle;
   if (!profile) return null;
   const member = mapMember(profile);
+  await localizeCommunityBios([member], languageCode, auth?.authToken);
   const mapPosts = (posts: RawCommunityPost[]) => posts.flatMap((post) => {
     const author = post.author?.node;
     return author ? [mapCommunityPost(post, mapMember(author))] : [];
@@ -1431,7 +1436,7 @@ export async function getCommunityProfileDashboard(handle: string): Promise<{
   };
 }
 
-export async function getCommunityArchiveData(backendLanguageCode: string): Promise<CommunityArchiveData> {
+export async function getCommunityArchiveData(backendLanguageCode: string, languageCode = backendLanguageCode): Promise<CommunityArchiveData> {
   const auth = authStore.load();
   const members = (await getCommunityMembers(auth?.authToken))
     .filter((member): member is RawUser =>
@@ -1498,6 +1503,7 @@ export async function getCommunityArchiveData(backendLanguageCode: string): Prom
     });
   });
 
+  await localizeCommunityBios(members, languageCode, auth?.authToken);
   return {
     authors: members
       .filter((member) => isCommunityArchiveAuthor(member, publishedAuthorIds))
@@ -2365,6 +2371,14 @@ export async function manageCommunityFollower(
     { followerUserId, action },
     "manageCommunityFollower",
   );
+}
+
+async function localizeCommunityBios(members: CommunityMember[], languageCode: string, token?: string): Promise<void> {
+  const publicMembers = members.filter((member) => member.isPublic);
+  const bios = await getLocalizedAuthorBios(publicMembers.map((member) => member.databaseId), languageCode, token);
+  for (const member of publicMembers) {
+    member.bio = bios.get(member.databaseId) || member.bio;
+  }
 }
 
 function mapMember(user: RawUser): CommunityMember {

@@ -9,6 +9,8 @@ let blog;
 let authors;
 let posts;
 let commerce;
+let localizedAuthorBios;
+let community;
 const originalFetch = globalThis.fetch;
 
 before(async () => {
@@ -30,11 +32,13 @@ before(async () => {
       "import.meta.env.VITE_BACKEND_PROFILE": JSON.stringify("full"),
     },
   });
-  [blog, authors, posts, commerce] = await Promise.all([
+  [blog, authors, posts, commerce, localizedAuthorBios, community] = await Promise.all([
     server.ssrLoadModule("/src/lib/blog.ts"),
     server.ssrLoadModule("/src/lib/authors.ts"),
     server.ssrLoadModule("/src/lib/postArchives.ts"),
     server.ssrLoadModule("/src/lib/commerce.ts"),
+    server.ssrLoadModule("/src/lib/localizedAuthorBios.ts"),
+    server.ssrLoadModule("/src/lib/community.ts"),
   ]);
 });
 
@@ -114,6 +118,9 @@ test("post taxonomy archives keep posts beyond the first transport batch", async
 
 test("author compatibility retries preserve cursors and client-side author/language filtering", async () => {
   const calls = transport((operation) => {
+    if (operation.query.includes("StorefrontLocalizedAuthorBios")) {
+      return { data: { user1: { storefrontDescription: "English bio" } } };
+    }
     if (operation.query.includes("authorName: $authorName")) {
       return { data: null, errors: [{ message: "Cannot access offset of type string on string" }] };
     }
@@ -123,10 +130,80 @@ test("author compatibility retries preserve cursors and client-side author/langu
     } };
   });
   const result = await authors.getAuthorArchive("alice", "EN", "en", ["en", "pl"]);
+  assert.equal(result.bio, "English bio");
   assert.deepEqual(result.posts.map(({ id }) => id), rawPosts
     .filter((post) => post.author.node.slug === "alice" && post.language.code === "EN").map(({ id }) => id));
-  assert.deepEqual(calls.filter(({ query }) => !query.includes("authorName: $authorName"))
+  assert.deepEqual(calls.filter(({ query }) => query.includes("StorefrontAuthorArchive") && !query.includes("authorName: $authorName"))
     .map(({ variables }) => variables.after), [null, "cursor:100", "cursor:200"]);
+});
+
+test("blog authors use requested translated biographies and retain post counts", async () => {
+  const post = {
+    ...rawPosts[1],
+    author: { node: { id: "author", databaseId: 7, name: "Alice", slug: "alice", uri: "/author/alice/", description: "Polish bio" } },
+  };
+  const calls = transport((operation) => {
+    if (operation.query.includes("StorefrontLocalizedAuthorBios")) {
+      assert.equal(operation.variables.language, "en");
+      return { data: { user7: { storefrontDescription: "English bio" } } };
+    }
+    return { data: { posts: connection([post, post], operation) } };
+  });
+  const result = await blog.getBlogData("en", "EN");
+  assert.equal(result.authors[0].bio, "English bio");
+  assert.equal(result.authors[0].postCount, 2);
+  assert.equal(calls.filter(({ query }) => query.includes("StorefrontLocalizedAuthorBios")).length, 1);
+});
+
+test("localized biographies batch requests and fall back only for missing schema fields", async () => {
+  const requests = [];
+  const request = async (query, variables) => {
+    requests.push({ query, variables });
+    const ids = [...query.matchAll(/user(\d+): user/g)].map((match) => Number(match[1]));
+    return { data: Object.fromEntries(ids.map((id) => [`user${id}`, { storefrontDescription: `English ${id}` }])) };
+  };
+  const ids = Array.from({ length: 41 }, (_, index) => index + 1);
+  const bios = await localizedAuthorBios.getLocalizedAuthorBios([...ids, 1, 0], "EN", undefined, request);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].variables.language, "en");
+  assert.equal(bios.get(41), "English 41");
+  const unsupported = await localizedAuthorBios.getLocalizedAuthorBios([1], "en", undefined, async () => ({
+    errors: [{ message: 'Cannot query field "storefrontDescription" on type "User".' }],
+  }));
+  assert.equal(unsupported.size, 0);
+  await assert.rejects(() => localizedAuthorBios.getLocalizedAuthorBios([1], "en", undefined, async () => ({
+    errors: [{ message: "Backend unavailable" }],
+  })), /Backend unavailable/);
+});
+
+test("community members receive public translated biographies without querying private members", async () => {
+  const member = (databaseId, isPublic) => ({
+    databaseId, name: `Member ${databaseId}`, nicename: `member${databaseId}`,
+    communityHandle: `member${databaseId}`, description: "Polish bio",
+    avatar: null, communityRole: "creator", communityProfilePublic: isPublic,
+  });
+  const calls = transport((operation) => {
+    if (operation.query.includes("StorefrontCommunityFeatureFlag")) {
+      return { data: { communityProfilesPublicEnabled: true, communityFollowersEnabled: true } };
+    }
+    if (operation.query.includes("StorefrontCommunityMembers")) {
+      return { data: { communityMembers: [member(7, true), member(8, false)] } };
+    }
+    if (operation.query.includes("StorefrontLocalizedAuthorBios")) {
+      assert.equal(operation.variables.language, "en");
+      assert.match(operation.query, /user7:/);
+      assert.doesNotMatch(operation.query, /user8:/);
+      return { data: { user7: { storefrontDescription: "English bio" } } };
+    }
+    if (operation.query.includes("StorefrontCommunity(")) {
+      return { data: { communityPosts: { nodes: [], pageInfo: { hasNextPage: false } }, marketplaceProducts: [], viewerMarketplaceProducts: [] } };
+    }
+    assert.fail(`Unexpected query: ${operation.query}`);
+  });
+  const result = await community.getCommunityData("en", "EN");
+  assert.equal(result.members.find(({ databaseId }) => databaseId === 7).bio, "English bio");
+  assert.equal(result.members.find(({ databaseId }) => databaseId === 8).bio, "Polish bio");
+  assert.equal(calls.filter(({ query }) => query.includes("StorefrontLocalizedAuthorBios")).length, 1);
 });
 
 for (const compatible of [false, true]) {
