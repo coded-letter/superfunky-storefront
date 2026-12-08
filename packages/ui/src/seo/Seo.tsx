@@ -4,6 +4,7 @@ import { LANGUAGE_OPTIONS } from "../locale/options";
 import { useLanguage } from "../locale/LanguageContext";
 import { normalizeLanguagePath, usesLanguagePrefixes } from "../locale/urlPaths";
 import { normalizeDisplayLabel } from "./htmlEntities";
+import { absoluteHreflangUrl } from "./hreflang";
 
 /** Complete per-route document metadata, social cards, structured data, and language alternates. */
 
@@ -193,16 +194,22 @@ export function Seo({
   // Resolves each translation's language code against the known LANGUAGE_OPTIONS list
   // so hreflang tags always use a real, recognizable code even if a caller passes
   // something slightly off (e.g. "EL" instead of "el").
+  const hreflangOrigin = typeof window !== "undefined" ? window.location.origin : undefined;
+  const hreflangBase = hreflangOrigin || absoluteHreflangUrl(resolvedCanonical);
   const hreflangLinks = (usesLanguagePrefixes(configuredLanguageCodes) ? translations : [])
     .map((translation) => {
       const option = LANGUAGE_OPTIONS.find((lang) => lang.code === translation.languageCode.toLowerCase());
-      return option ? { hrefLang: option.code, href: translation.url } : null;
+      const href = absoluteHreflangUrl(translation.url, hreflangBase);
+      return option && href ? { hrefLang: option.code, href } : null;
     })
     .filter((link): link is { hrefLang: string; href: string } => link !== null);
 
   // Per hreflang spec: the current page must also appear in the alternate set.
   // We add it using canonical (absolute URL preferred) or the current browser URL.
-  const selfHref = resolvedCanonical || (typeof window !== "undefined" ? window.location.href : null);
+  const selfHref = absoluteHreflangUrl(
+    resolvedCanonical || (typeof window !== "undefined" ? window.location.href : undefined),
+    hreflangBase,
+  );
   const selfLink = selfHref && LANGUAGE_OPTIONS.find((lang) => lang.code === languageCode.toLowerCase())
     ? { hrefLang: languageCode.toLowerCase(), href: selfHref }
     : null;
