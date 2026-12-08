@@ -582,6 +582,8 @@ const DEFAULT_STATIC_GENERATION_CONFIG = {
   aiFaqJson: "[]",
   aiCatalogEnabled: false,
   aiCatalogJson: "{}",
+  ardEnabled: false,
+  ardJson: '{"entries":[]}',
   aiDefenseEnabled: false,
   aiDefenseTxt: "",
   appleMerchantFile: "",
@@ -3526,6 +3528,7 @@ function renderRedirects(appleMerchantFileEnabled) {
   const appleMerchantFallback = appleMerchantFileEnabled
     ? []
     : ["/.well-known/apple-developer-merchantid-domain-association  /index.html  404"];
+  const ardFallback = staticGenerationConfig.ardEnabled ? [] : ["/.well-known/ard.json  /index.html  404"];
   const mediaDocumentProxy = graphqlEndpoint
     ? [mediaDocumentProxyRule(backendBaseUrl)]
     : [];
@@ -3539,6 +3542,7 @@ function renderRedirects(appleMerchantFileEnabled) {
     ...cmsRouteRedirects,
     ...sitemapFallback,
     ...appleMerchantFallback,
+    ...ardFallback,
     ...(artifactDelivery?.mode === "artifact" && artifactDelivery.delivery !== "static-first"
       ? artifactProxyRedirects(artifactDelivery.manifest, artifactDelivery.origin)
       : []),
@@ -3597,6 +3601,10 @@ function renderHeaders() {
     "  Cache-Control: public, max-age=0, must-revalidate",
     "",
     "/.well-known/funkycommerce-tailwind-index.json",
+    "  Content-Type: application/json; charset=UTF-8",
+    "  Cache-Control: public, max-age=0, must-revalidate",
+    "",
+    "/.well-known/ard.json",
     "  Content-Type: application/json; charset=UTF-8",
     "  Cache-Control: public, max-age=0, must-revalidate",
     "",
@@ -3862,6 +3870,7 @@ await writeControlledFile("ai-ranking-signals.txt", staticGenerationConfig.aiRan
 await writeControlledFile("ai-conversational-faq.json", staticGenerationConfig.aiFaqEnabled, staticGenerationConfig.aiFaqJson);
 await writeControlledFile("ai-catalog.json", staticGenerationConfig.aiCatalogEnabled, staticGenerationConfig.aiCatalogJson);
 await writeControlledFile(".well-known/ai-catalog.json", staticGenerationConfig.aiCatalogEnabled, staticGenerationConfig.aiCatalogJson);
+await writeControlledFile(".well-known/ard.json", staticGenerationConfig.ardEnabled, staticGenerationConfig.ardJson);
 await writeControlledFile("ai-hallucination-defense.txt", staticGenerationConfig.aiDefenseEnabled, staticGenerationConfig.aiDefenseTxt);
 const appleMerchantFileEnabled = await writeAppleMerchantFile(staticGenerationConfig.appleMerchantFile);
 await writeFile(resolve(outputDirectory, "_redirects"), renderRedirects(appleMerchantFileEnabled));

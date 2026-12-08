@@ -296,7 +296,8 @@ Build-hook URLs and provider credentials must never be committed.
 
 The production generator also consumes the Control Center's public static-generation
 configuration. It creates or removes the sitemap, custom robots file, `llms.txt`,
-`llms-full.txt`, AI brand/product/ranking/FAQ/defence files, Apple merchant
+`llms-full.txt`, AI brand/product/ranking/FAQ/defence files, the optional ARD manifest
+at `/.well-known/ard.json`, Apple merchant
 association, redirects, approved security headers, GTM and reviewed head/body scripts,
 and public build metadata. Deployment webhook URLs are deliberately never exposed
 through GraphQL.
