@@ -302,6 +302,13 @@ association, redirects, approved security headers, GTM and reviewed head/body sc
 and public build metadata. Deployment webhook URLs are deliberately never exposed
 through GraphQL.
 
+The Vite development server also fetches the configured backend's GTM and head, body,
+and footer scripts for each HTML request. They execute locally, including any tracking
+scripts, so use the backend's tracking configuration carefully during development.
+Reload the page after saving changes. If discovery fails, Vite logs a warning and serves
+the page without those scripts. Production sites require a storefront rebuild after
+the settings change.
+
 For Apple Pay domain verification, paste the complete downloaded
 `apple-developer-merchantid-domain-association` document into the Control Center rather
 than entering only the Merchant ID. The build writes those bytes unchanged. When that

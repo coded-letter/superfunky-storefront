@@ -61,6 +61,7 @@ import { stableRouteIsAvailable } from "./route-availability.mjs";
 import { navigationDataCacheKey } from "../src/lib/navigationCacheKey.mjs";
 import { staticNavHrefMatchesRoute as matchesStaticNavigationRoute } from "./static-navigation-route.mjs";
 import { validateNetlifyHeaders, validateNetlifyRedirects } from "./netlify-config.mjs";
+import { injectBuildScripts } from "./build-scripts.mjs";
 
 const staticNavigationRuntimeSource = await readFile(
   new URL("../src/lib/staticNavigationRuntime.js", import.meta.url),
@@ -2016,7 +2017,7 @@ async function renderRoute(route) {
       ${image}
     </article>`;
   }
-  return injectBuildScripts(rendered);
+  return injectBuildScripts(rendered, staticGenerationConfig);
 }
 
 function renderStaticChrome(route, chromeConfig = staticChromeConfigurationForRoute(route)) {
@@ -3408,25 +3409,6 @@ function parseStaticHexColor(value) {
   const match = typeof value === "string" ? value.trim().match(/^#([\da-f]{6})$/i) : null;
   if (!match) return null;
   return [0, 2, 4].map((offset) => Number.parseInt(match[1].slice(offset, offset + 2), 16));
-}
-
-function injectBuildScripts(html) {
-  const gtmId = /^GTM-[A-Z0-9]+$/.test(staticGenerationConfig.gtmContainerId)
-    ? staticGenerationConfig.gtmContainerId
-    : "";
-  const gtmHead = gtmId
-    ? `<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${gtmId}');</script>`
-    : "";
-  const gtmBody = gtmId
-    ? `<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=${gtmId}" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>`
-    : "";
-  const headContent = [gtmHead, staticGenerationConfig.headScripts].filter(Boolean).join("\n");
-  const bodyContent = [gtmBody, staticGenerationConfig.bodyScripts].filter(Boolean).join("\n");
-  const footerContent = staticGenerationConfig.footerScripts;
-  return html
-    .replace("</head>", `${headContent ? `    ${headContent}\n` : ""}  </head>`)
-    .replace("<body>", `<body>${bodyContent ? `\n    ${bodyContent}` : ""}`)
-    .replace("</body>", `${footerContent ? `    ${footerContent}\n` : ""}  </body>`);
 }
 
 function manifestIconType(url) {
