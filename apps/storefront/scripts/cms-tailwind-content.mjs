@@ -75,7 +75,7 @@ const UTILITY_FAMILIES = [
   "z",
 ].sort((left, right) => right.length - left.length);
 
-const SIMPLE_UTILITY = /^!?-?[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:-\d+\.\d+)?(?:\/(?:\d{1,3}|\d+))?$/;
+const SIMPLE_UTILITY = /^!?-?[a-z][a-z0-9]*(?:-[a-zA-Z0-9]+)*(?:-\d+(?:\.\d+)?)?(?:\/(?:\d{1,3}|\d+))?$/;
 const SHADOW_VALUE = String.raw`(?:inset_)?-?\d+(?:px)?_-?\d+(?:px)?_-?\d+(?:px)?(?:_-?\d+(?:px)?)?_(?:rgba?\(\d{1,3},\d{1,3},\d{1,3},(?:0|1|0?\.\d+)\)|#[\da-fA-F]{3,8})`;
 const ARBITRARY_PATTERNS = [
   /^(?:bg|border|caret|decoration|fill|from|placeholder|stroke|text|to|via)-\[#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\](?:\/(?:100|\d{1,2}))?$/,
