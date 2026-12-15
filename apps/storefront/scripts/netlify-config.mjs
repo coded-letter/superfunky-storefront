@@ -33,17 +33,30 @@ export function validateNetlifyRedirects(contents = "") {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith("#")) continue;
     const parts = trimmed.split(/\s+/);
-    if (parts.length < 2 || !parts[0].startsWith("/")) {
+    const isLocation = (value) => value.startsWith("/") || /^https?:\/\/\S+$/i.test(value);
+    if (parts.length < 2 || !isLocation(parts[0])) {
       throw new Error(`Netlify _redirects line ${index + 1} must contain a source path and destination.`);
     }
-    if (parts[2] && !/^[2-5]\d\d!?$/.test(parts[2])) {
+    let destinationIndex = 1;
+    while (
+      destinationIndex < parts.length - 1
+      && /^[A-Za-z0-9_.-]+=:?\S+$/.test(parts[destinationIndex])
+      && !isLocation(parts[destinationIndex])
+    ) destinationIndex += 1;
+    const statusIndex = destinationIndex + 1;
+    if (parts[statusIndex] && !/^[1-5]\d\d!?$/.test(parts[statusIndex])) {
       throw new Error(`Netlify _redirects line ${index + 1} has an invalid redirect status.`);
     }
-    if (parts.slice(3).some((option) => !/^[A-Za-z][A-Za-z0-9_-]*=[A-Za-z0-9_.*,:-]+$/.test(option))) {
+    if (parts.slice(statusIndex + 1).some((option) => !/^[A-Za-z][A-Za-z0-9_-]*=[A-Za-z0-9_.*,:-]+$/.test(option))) {
       throw new Error(`Netlify _redirects line ${index + 1} has an invalid redirect option.`);
     }
   }
   return normalized;
+}
+
+export function composeNetlifyRedirects(customRules, generatedRules) {
+  const customLines = validateNetlifyRedirects(customRules).split("\n").filter((line) => line.trim());
+  return [...customLines, ...generatedRules, ""].join("\n");
 }
 
 export function validateNetlifyHeaders(contents = "") {
