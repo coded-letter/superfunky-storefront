@@ -60,7 +60,7 @@ import {
 import { stableRouteIsAvailable } from "./route-availability.mjs";
 import { navigationDataCacheKey } from "../src/lib/navigationCacheKey.mjs";
 import { staticNavHrefMatchesRoute as matchesStaticNavigationRoute } from "./static-navigation-route.mjs";
-import { validateNetlifyHeaders, validateNetlifyRedirects } from "./netlify-config.mjs";
+import { composeNetlifyRedirects, validateNetlifyHeaders, validateNetlifyRedirects } from "./netlify-config.mjs";
 import { injectBuildScripts } from "./build-scripts.mjs";
 
 const staticNavigationRuntimeSource = await readFile(
@@ -771,8 +771,6 @@ async function requestGraphql(
       { cause: graphqlTransportFailure.error },
     );
   }
-  staticGenerationConfig.netlifyRedirects = validateNetlifyRedirects(staticGenerationConfig.netlifyRedirects);
-  staticGenerationConfig.netlifyHeaders = validateNetlifyHeaders(staticGenerationConfig.netlifyHeaders);
   let lastError;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
@@ -3517,7 +3515,7 @@ function renderRedirects(appleMerchantFileEnabled) {
   const opaqueMediaProxy = [...publicMediaProxyRoutes]
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([publicPath, target]) => `${publicPath}  ${target}  200!`);
-  return [
+  return composeNetlifyRedirects(staticGenerationConfig.netlifyRedirects, [
     "/login  /auth  301",
     "/product.feed.xml  /product-feed.xml  301",
     ...redirectRules,
@@ -3531,10 +3529,8 @@ function renderRedirects(appleMerchantFileEnabled) {
     ...opaqueMediaProxy,
     ...mediaDocumentProxy,
     ...rewriteRules,
-    ...staticGenerationConfig.netlifyRedirects.split("\n").filter((line) => line.trim()),
     "/*  /index.html  200",
-    "",
-  ].join("\n");
+  ]);
 }
 
 function renderHeaders() {
@@ -3607,6 +3603,8 @@ try {
     `Static-generation configuration discovery skipped: ${error instanceof Error ? error.message : String(error)}`,
   );
 }
+staticGenerationConfig.netlifyRedirects = validateNetlifyRedirects(staticGenerationConfig.netlifyRedirects);
+staticGenerationConfig.netlifyHeaders = validateNetlifyHeaders(staticGenerationConfig.netlifyHeaders);
 
 let configuredLanguages = [];
 let configuredLanguageCodes = [];

@@ -302,6 +302,10 @@ association, redirects, approved security headers, GTM and reviewed head/body sc
 and public build metadata. Deployment webhook URLs are deliberately never exposed
 through GraphQL.
 
+Netlify `_redirects` entered in the Control Center are written first, in their configured
+order, ahead of generated redirects, rewrites, and the SPA fallback. Full HTTP(S) source
+URLs are supported for domain redirects. Rebuild the storefront after changing these rules.
+
 The Vite development server also fetches the configured backend's GTM and head, body,
 and footer scripts for each HTML request. They execute locally, including any tracking
 scripts, so use the backend's tracking configuration carefully during development.
