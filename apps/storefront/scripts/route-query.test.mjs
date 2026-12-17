@@ -119,3 +119,8 @@ test("isolated SEO taxonomy discovery emits its referenced image fragment", () =
   assert.match(query, /fragment StorefrontTaxonomyRouteSeo on TaxonomySEO/);
   assert.match(query, /opengraphImage \{ \.\.\.StorefrontRouteImage \}/);
 });
+
+test("build route queries request full post content for static prerendering", () => {
+  assert.match(buildRoutesQuery(), /\.\.\. on Post \{ headlessContent \}/);
+  assert.match(buildCoreRoutesQuery({ connections: ["posts"] }), /posts\(first: 25[\s\S]*?headlessContent/);
+});

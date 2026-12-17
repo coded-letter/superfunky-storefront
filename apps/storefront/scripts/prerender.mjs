@@ -38,6 +38,8 @@ import {
   prerenderRouteDirectoryPath,
 } from "./route-paths.mjs";
 import { sitemapUrl } from "./sitemap-url.mjs";
+import { renderStaticSeedContent } from "./static-seed-content.mjs";
+import { buildStaticStructuredData } from "./static-structured-data.mjs";
 import { backendPostUriFromStorefrontPath } from "../src/lib/postRoutePaths.mjs";
 import { resolveTaxonomyArchiveIdentifier } from "../src/lib/taxonomyRoutes.ts";
 import {
@@ -616,18 +618,23 @@ function decodeAttributeEntities(value) {
     .replaceAll("&amp;", "&");
 }
 
+function withTrailingSlash(pathname) {
+  if (!pathname || pathname === "/") return "/";
+  return /\.[a-z0-9]+$/i.test(pathname) || pathname.endsWith("/") ? pathname : `${pathname}/`;
+}
+
 function frontendUrl(value, fallbackPath = "/") {
   if (!effectiveSiteUrl) return value || "";
-  if (!value) return `${effectiveSiteUrl}${fallbackPath === "/" ? "" : fallbackPath}`;
+  if (!value) return `${effectiveSiteUrl}${withTrailingSlash(fallbackPath)}`;
   try {
     const parsed = new URL(value, effectiveSiteUrl);
-    return `${effectiveSiteUrl}${parsed.pathname === "/" ? "" : parsed.pathname}${parsed.search}`;
+    return `${effectiveSiteUrl}${withTrailingSlash(parsed.pathname)}${parsed.search}`;
   } catch {
-    return `${effectiveSiteUrl}${fallbackPath === "/" ? "" : fallbackPath}`;
+    return `${effectiveSiteUrl}${withTrailingSlash(fallbackPath)}`;
   }
 }
 
-function renderSeoHead(route, configuredSiteName = "FunkyCommerce") {
+function renderSeoHead(route, configuredSiteName = "FunkyCommerce", currency = "EUR") {
   const canonical = frontendUrl(route.canonical, route.path);
   const siteName = route.opengraphSiteName?.trim() || configuredSiteName || "FunkyCommerce";
   const description = route.description?.trim() || `Explore ${siteName}.`;
@@ -665,7 +672,7 @@ function renderSeoHead(route, configuredSiteName = "FunkyCommerce") {
     image ? `<meta data-storefront-seo name="twitter:image" content="${escapeAttribute(image.url)}" />` : "",
     image?.alt ? `<meta data-storefront-seo name="twitter:image:alt" content="${escapeAttribute(image.alt)}" />` : "",
   ].filter(Boolean);
-  const structuredData = {
+  const baseStructuredData = {
     "@context": "https://schema.org",
     "@type": route.schemaType || (route.opengraphType === "article" ? "Article" : "WebPage"),
     name: title,
@@ -687,6 +694,14 @@ function renderSeoHead(route, configuredSiteName = "FunkyCommerce") {
     dateModified: route.opengraphModifiedTime || undefined,
     author: route.opengraphAuthor ? { "@type": "Person", name: route.opengraphAuthor } : undefined,
   };
+  const structuredData = buildStaticStructuredData({
+    route,
+    base: baseStructuredData,
+    value: route.structuredSource,
+    currency,
+    siteName,
+    absoluteUrl: (path) => frontendUrl(path, path),
+  });
   tags.push(`<script data-storefront-seo type="application/ld+json">${JSON.stringify(structuredData).replaceAll("<", "\\u003c")}</script>`);
   if (route.breadcrumbs?.length) {
     const breadcrumbData = {
@@ -1908,7 +1923,7 @@ async function renderRoute(route) {
   const heroPreload = heroImage
     ? `\n    <link rel="preload" as="image" href="${escapeAttribute(optimizedHeroImage)}"${heroImageSrcSet} fetchpriority="high" />`
     : "";
-  const seoHead = renderSeoHead(route, routeChromeConfig.storeName);
+  const seoHead = renderSeoHead(route, routeChromeConfig.storeName, routeChromeConfig.headerControls?.baseCurrency);
   const staticTheme = renderStaticThemeVariables(
     routeChromeConfig.colors,
     routeChromeConfig.brandPalette,
@@ -2013,6 +2028,8 @@ async function renderRoute(route) {
         ${route.description ? `<p>${escapeAttribute(route.description)}</p>` : ""}
       </header>
       ${image}
+      ${route.type !== "Post" && route.staticContent ? `<div class="storefront-generated-route__content">${route.staticContent}</div>` : ""}
+      ${route.type === "Post" && route.cmsContent ? `<div class="storefront-generated-route__content entry-content">${route.cmsContent}</div>` : ""}
     </article>`;
   }
   return injectBuildScripts(rendered, staticGenerationConfig);
@@ -2962,7 +2979,9 @@ async function buildStaticPageHydrationAssets(routes, generatedAt) {
 }
 
 async function buildStaticContentHydrationAssets(routes, languages, generatedAt) {
-  if (!graphqlEndpoint || artifactConfig.delivery !== "static-first") return new Map();
+  if (!graphqlEndpoint) return new Map();
+  // Static HTML content is always built; hydration assets are only written for static-first delivery.
+  const writeHydrationAssets = artifactConfig.delivery === "static-first";
   if (typeof globalThis.DOMParser === "undefined") {
     const { JSDOM } = await import("jsdom");
     globalThis.DOMParser = new JSDOM("").window.DOMParser;
@@ -3043,17 +3062,21 @@ async function buildStaticContentHydrationAssets(routes, languages, generatedAt)
         continue;
       }
       if (cacheKey && value) {
-        const routeHash = createHash("sha256").update(`${route.type}:${route.path}`).digest("hex").slice(0, 12);
-        const asset = await writeStaticHydrationAsset(
-          `route-${languageCode}-${routeHash}`,
-          [{
-            cacheKey,
-            value,
-            dependencies: [`route:${route.path}`, `translation:${languageCode}`],
-          }],
-          generatedAt,
-        );
-        if (asset) assets.set(route.path, asset);
+        route.structuredSource = value;
+        if (route.type !== "Post") route.staticContent = renderStaticSeedContent(route.type, value);
+        if (writeHydrationAssets) {
+          const routeHash = createHash("sha256").update(`${route.type}:${route.path}`).digest("hex").slice(0, 12);
+          const asset = await writeStaticHydrationAsset(
+            `route-${languageCode}-${routeHash}`,
+            [{
+              cacheKey,
+              value,
+              dependencies: [`route:${route.path}`, `translation:${languageCode}`],
+            }],
+            generatedAt,
+          );
+          if (asset) assets.set(route.path, asset);
+        }
         seeded = true;
       }
     } catch (error) {
@@ -3070,7 +3093,7 @@ async function buildStaticContentHydrationAssets(routes, languages, generatedAt)
     // A route-specific backend failure must not make the deploy appear stuck:
     // runtime hydration remains available for that route, so only throttle
     // requests after a successful seed.
-    if (seeded) {
+    if (seeded && writeHydrationAssets) {
       await new Promise((resolveDelay) => setTimeout(resolveDelay, STATIC_CONTENT_REQUEST_COOLDOWN_MS));
     }
   }

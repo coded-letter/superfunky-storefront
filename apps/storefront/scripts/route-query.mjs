@@ -225,6 +225,7 @@ export function buildRoutesQuery({
           }
           ${productFields}
           ${pageFields}
+          ... on Post { headlessContent }
           ${coreLanguageFields}
         }
         pageInfo { hasNextPage endCursor }
@@ -331,6 +332,7 @@ export function buildCoreRoutesQuery({
           date
           modified
           title
+          headlessContent
           ${publicRobotsField}
           ${languageField}
           ${postSeoField}
