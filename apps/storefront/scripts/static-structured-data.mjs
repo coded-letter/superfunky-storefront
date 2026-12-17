@@ -1,4 +1,4 @@
-import { buildProductStructuredData, positive } from "../src/lib/productJsonLd.mjs";
+import { buildProductStructuredData, positive, withPostRating } from "../src/lib/productJsonLd.mjs";
 
 export function buildStaticStructuredData({ route, base, value, currency, siteName, absoluteUrl }) {
   if (route.type === "User") {
@@ -23,7 +23,7 @@ export function buildStaticStructuredData({ route, base, value, currency, siteNa
   if (route.type === "Post" && value.title) {
     const categories = (value.categories || []).map((term) => term?.name).filter(Boolean);
     const tags = (value.tags || []).map((term) => term?.name).filter(Boolean);
-    return {
+    return withPostRating({
       ...base,
       "@type": base["@type"] === "WebPage" ? "BlogPosting" : base["@type"],
       mainEntityOfPage: base.url ? { "@type": "WebPage", "@id": base.url } : undefined,
@@ -39,9 +39,7 @@ export function buildStaticStructuredData({ route, base, value, currency, siteNa
       articleSection: categories.length ? categories : undefined,
       keywords: tags.length ? tags.join(", ") : undefined,
       commentCount: positive(value.comments?.length) || undefined,
-      // Article and BlogPosting nodes do not accept aggregateRating (Rich Results reports an invalid object type).
-      aggregateRating: undefined,
-    };
+    }, value);
   }
   if (value.card && value.gallery) {
     return buildProductStructuredData({ base, product: value, currency });

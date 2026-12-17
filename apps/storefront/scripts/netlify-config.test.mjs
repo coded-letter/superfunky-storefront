@@ -21,7 +21,7 @@ test("full-domain redirects precede all generated rules without changing them", 
     "/product.feed.xml  /product-feed.xml  301",
     "/old  /new  301",
     "/media/*  https://backend.example/:splat  200!",
-    "/*  /index.html  200",
+    "/*  /app-shell.html  200",
   ];
   assert.equal(validateNetlifyRedirects(custom), custom);
   assert.equal(composeNetlifyRedirects(custom, generated), `${custom}\n${generated.join("\n")}\n`);
@@ -59,7 +59,7 @@ test("static generation validates and merges backend rules with generated Netlif
   assert.match(source, /staticGenerationConfig\.netlifyHeaders = validateNetlifyHeaders/);
   const customRedirects = source.indexOf("return composeNetlifyRedirects(staticGenerationConfig.netlifyRedirects, [");
   const generatedRedirects = source.indexOf('"/login  /auth  301"', customRedirects);
-  const spaFallback = source.indexOf('"/*  /index.html  200"', generatedRedirects);
+  const spaFallback = source.indexOf('"/*  /app-shell.html  200"', generatedRedirects);
   assert.ok(customRedirects >= 0 && generatedRedirects > customRedirects && spaFallback > generatedRedirects, "custom redirects must precede generated rules and the SPA fallback");
   assert.match(source, /"X-Frame-Options"/, "generated baseline security headers must remain present");
   assert.match(source, /\.\.\.staticGenerationConfig\.netlifyHeaders\.split/);

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import { splitInlineHydrationSeeds } from "../src/lib/inlineHydrationSeeds.mjs";
 import { runWithConcurrency } from "./concurrency.mjs";
 import {
   NOT_FOUND_ASSET_RULES,
@@ -1939,11 +1940,15 @@ async function renderRoute(route) {
     routeChromeConfig.themeMaxWidthPx,
     routeChromeConfig.themeRadiusPx,
   );
-  const hydrationAssetUrls = [
+  const allHydrationAssetUrls = [
     ...staticHydrationUrlsForRoute(route, routeSnapshot),
     staticRouteRegistryAsset,
     ...staticPageHydrationUrlsForRoute(route),
   ].filter(Boolean);
+  const { inlineSeeds, remainingUrls: hydrationAssetUrls } = splitInlineHydrationSeeds(
+    allHydrationAssetUrls,
+    staticHydrationInlinePayloads,
+  );
 
   // Discover the WP stylesheet immediately while preserving its final cascade position.
   const earlyPreloadHints = [
@@ -1980,6 +1985,9 @@ async function renderRoute(route) {
     `<script type="application/json" id="storefront-static-layout">${serializeStaticLayoutSeed(routeChromeConfig)}</script>`,
     routeChromeConfig.paymentGatewayCache.gateways.length
       ? `<script type="application/json" id="storefront-payment-gateway-cache">${serializePaymentGatewaySeed(routeChromeConfig.paymentGatewayCache)}</script>`
+      : "",
+    inlineSeeds.length
+      ? `<script type="application/json" id="storefront-static-hydration-seeds">${JSON.stringify(inlineSeeds).replaceAll("<", "\\u003c")}</script>`
       : "",
     hydrationAssetUrls.length
       ? `<script type="application/json" id="storefront-static-hydration-assets">${JSON.stringify(hydrationAssetUrls).replaceAll("<", "\\u003c")}</script>`
@@ -2905,6 +2913,8 @@ async function buildStaticStyleAsset(styles) {
   });
 }
 
+const staticHydrationInlinePayloads = new Map();
+
 async function writeStaticHydrationAsset(label, entries, generatedAt) {
   if (!entries.length) return null;
   const payload = {
@@ -2923,6 +2933,7 @@ async function writeStaticHydrationAsset(label, entries, generatedAt) {
   const filename = `storefront-hydration-${label}-${contentHash}.json`;
   await mkdir(resolve(outputDirectory, "assets"), { recursive: true });
   await writeFile(resolve(outputDirectory, "assets", filename), serialized);
+  staticHydrationInlinePayloads.set(`/assets/${filename}`, serialized);
   return `/assets/${filename}`;
 }
 
@@ -3595,7 +3606,7 @@ function renderRedirects(appleMerchantFileEnabled) {
     ...siteIconProxy,
     ...rewriteRules,
     ...NOT_FOUND_ASSET_RULES,
-    "/*  /index.html  200",
+    "/*  /app-shell.html  200",
   ]);
 }
 
@@ -3893,6 +3904,7 @@ await runWithConcurrency(routes, 6, async (route) => {
   await writeFile(resolve(routeDirectory, "index.html"), await renderRoute(route));
 });
 
+await writeFile(resolve(outputDirectory, "app-shell.html"), template);
 await writeNotFoundPages();
 
 await writeFile(

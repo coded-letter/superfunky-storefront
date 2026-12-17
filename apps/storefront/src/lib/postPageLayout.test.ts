@@ -11,13 +11,13 @@ test("post TOC sticks to the top edge when share icons are on the image", () => 
   );
 });
 
-test("the main post image keeps a 400px minimum height on mobile", () => {
+test("the main post image keeps its natural proportions on mobile", () => {
   assert.match(
     postPageSource,
-    /className="aspect-\[21\/9\] min-h-\[400px\] w-full object-cover md:min-h-0"/,
+    /className="h-auto w-full md:aspect-\[21\/9\] md:object-cover"/,
   );
   assert.match(
     postPageSource,
-    /className="aspect-\[21\/9\] min-h-\[400px\] w-full bg-gradient-to-br[^"]*md:min-h-0"/,
+    /className="aspect-\[16\/9\] w-full bg-gradient-to-br[^"]*md:aspect-\[21\/9\]"/,
   );
 });

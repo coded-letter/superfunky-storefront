@@ -206,7 +206,22 @@ if (
     }
   });
 }
+const readInlineHydrationSeeds = (): unknown[] => {
+  const serialized = document.getElementById("storefront-static-hydration-seeds")?.textContent;
+  if (!serialized) return [];
+  try {
+    const seeds = JSON.parse(serialized);
+    return Array.isArray(seeds) ? seeds.filter((seed) => seed && typeof seed === "object") : [];
+  } catch (error) {
+    console.error("Storefront inline hydration seeds could not be parsed.", error);
+    return [];
+  }
+};
 const loadStaticHydrationPayloads = () => {
+  const inlineSeeds = readInlineHydrationSeeds();
+  return loadExternalHydrationPayloads().then((external) => [...inlineSeeds, ...external]);
+};
+const loadExternalHydrationPayloads = (): Promise<unknown[]> => {
   const serialized = document.getElementById("storefront-static-hydration-assets")?.textContent;
   if (!serialized) return Promise.resolve([]);
   let urls: unknown;

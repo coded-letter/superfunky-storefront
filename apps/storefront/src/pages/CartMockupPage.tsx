@@ -351,7 +351,7 @@ export function CartMockupPage() {
                ...(discountValue > 0 ? [{ label: t("checkout.discount"), value: `-${formatBaseAmount(discountValue)}` }] : []),
                ...(displayTotals && displayTotals.fees > 0 ? [{ label: feesLabel, value: formatBaseAmount(displayTotals.fees) }] : []),
                { label: t("cart.shipping"), value: cartIsVirtual ? t("cart.digital_delivery") : shippingValue === 0 ? t("cart.free") : formatBaseAmount(shippingValue) },
-               ...(displayTotals && !displayTotals.inclusive && taxValue <= 0
+               ...(!displayTotals?.inclusive && taxValue <= 0
                  ? []
                  : [{
                      label: displayTotals?.inclusive ? t("checkout.tax_included") : t("cart.tax"),
