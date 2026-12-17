@@ -65,4 +65,5 @@ test("static generation validates and merges backend rules with generated Netlif
   assert.match(source, /\.\.\.staticGenerationConfig\.netlifyHeaders\.split/);
   assert.match(source, /resolve\(outputDirectory, "_redirects"\)/);
   assert.match(source, /resolve\(outputDirectory, "_headers"\)/);
+  assert.match(source, /"\/favicon\.ico", "\/apple-touch-icon\.png"[^\n]*\$\{configuredIcon\}  200!/, "configured site icon must back root favicon requests");
 });
