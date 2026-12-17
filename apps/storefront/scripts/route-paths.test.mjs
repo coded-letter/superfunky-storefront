@@ -407,3 +407,13 @@ test("prerender preserves nested and encoded canonical taxonomy paths", () => {
   assert.equal(normalizedRoutePath("/pro-tag/caf%C3%A9/"), "/pro-tag/caf%C3%A9");
   assert.equal(normalizedRoutePath("/pro-tag/a%2Fb/"), "/pro-tag/a%2Fb");
 });
+
+test("post routes carry full compiled article HTML for static prerendering", () => {
+  const route = cmsRouteFromNode({
+    __typename: "Post",
+    title: "Full article",
+    uri: "/journal/full-article/",
+    headlessContent: "<p>Intro</p><h2>Section</h2><p>Body</p>",
+  });
+  assert.equal(route.cmsContent, "<p>Intro</p><h2>Section</h2><p>Body</p>");
+});

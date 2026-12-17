@@ -150,7 +150,7 @@ export function cmsRouteFromNode(node, connectionName, defaultLanguage = "en", c
     robotsSource: forcePublicCommerceArchive ? "public-commerce-archive" : publicRobots ? "explicit" : "seo",
     type,
     indexable: !robots.startsWith("noindex"),
-    cmsContent: type === "Page" && typeof node.headlessContent === "string"
+    cmsContent: (type === "Page" || type === "Post") && typeof node.headlessContent === "string"
       ? node.headlessContent
       : "",
   };

@@ -109,7 +109,11 @@ export function Seo({
             languageCode,
             configuredLanguageCodes,
           );
-          return `${window.location.origin}${localizedPath === "/" ? "" : localizedPath}`;
+          const localized = new URL(localizedPath, window.location.origin);
+          if (!/\.[a-z0-9]+$/i.test(localized.pathname) && !localized.pathname.endsWith("/")) {
+            localized.pathname = `${localized.pathname}/`;
+          }
+          return `${window.location.origin}${localized.pathname}${localized.search}`;
         } catch {
           return canonicalCandidate;
         }
