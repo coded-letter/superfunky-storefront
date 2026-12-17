@@ -70,7 +70,7 @@ export function Breadcrumbs({
       {showBreadcrumbs ? (
         <nav
           aria-label="Breadcrumb"
-          className={`sf-breadcrumbs funky-breadcrumbs pt-3 flex flex-wrap items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 ${className}`}
+          className={`sf-breadcrumbs funky-breadcrumbs pt-3 flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400 ${className}`}
         >
           {normalizedItems.map((item, index) => {
             const isLast = index === normalizedItems.length - 1;
@@ -82,13 +82,13 @@ export function Breadcrumbs({
                   </span>
                 ) : null}
                 {item.href && !isLast ? (
-                  <Link to={item.href} className="truncate no-underline hover:text-zinc-800 dark:hover:text-zinc-200">
+                  <Link to={item.href} className="min-w-0 max-w-full break-words no-underline hover:text-zinc-800 dark:hover:text-zinc-200">
                     {item.label}
                   </Link>
                 ) : (
                   <span
                     aria-current={isLast ? "page" : undefined}
-                    className={`truncate ${isLast ? "font-medium text-zinc-700 dark:text-zinc-200" : ""}`}
+                    className={`min-w-0 max-w-full break-words ${isLast ? "font-medium text-zinc-700 dark:text-zinc-200" : ""}`}
                   >
                     {item.label}
                   </span>

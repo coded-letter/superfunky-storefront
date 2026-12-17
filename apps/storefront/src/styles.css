@@ -789,6 +789,71 @@ html[data-storefront-checkout="true"] .storefront-recent-orders {
     word-break: normal;
   }
 
+  /* The main product image box is always square; important layered rules outrank site-level custom CSS. */
+  .sf-product-gallery.funky-product-gallery > button.group {
+    aspect-ratio: 1 / 1 !important;
+    height: auto !important;
+    max-width: 100% !important;
+    min-height: 0 !important;
+    width: 100% !important;
+  }
+
+  .sf-product-gallery.funky-product-gallery > button.group > img {
+    height: 100% !important;
+    inset: 0 !important;
+    object-fit: contain !important;
+    position: absolute !important;
+    width: 100% !important;
+  }
+
+  .sf-rich-text {
+    max-width: 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .sf-rich-text :where(p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption, td, th, a, dd, dt) {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .sf-rich-text :where(img, video, canvas, svg, iframe, embed, object, figure) {
+    max-width: 100%;
+  }
+
+  .sf-rich-text :where(img, video) {
+    height: auto;
+  }
+
+  .sf-rich-text :where(.wp-block-table, .table-responsive, .wp-block-table figure) {
+    -webkit-overflow-scrolling: touch;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .sf-rich-text :where(.wp-block-table > table) {
+    min-width: max-content;
+  }
+
+  .sf-rich-text :where(table):not(.wp-block-table > table) {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .sf-rich-text :where(table) :where(td, th) {
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+
+  .sf-rich-text pre {
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-wrap: normal;
+    white-space: pre;
+    word-break: normal;
+  }
+
   .wp-site-blocks.entry-content :where(h1, h2, h3, h4) {
     hyphens: auto;
   }
