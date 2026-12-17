@@ -32,5 +32,5 @@ test("prerender emits opaque and legacy proxy rules before the SPA fallback", ()
   assert.match(prerenderSource, /normalizeUrl: storefrontProxiedMediaUrl/);
   assert.match(prerenderSource, /mediaDocumentProxyRule\(backendBaseUrl\)/);
   assert.match(prerenderSource, /\.\.\.opaqueMediaProxy,\s+\.\.\.mediaDocumentProxy,/);
-  assert.ok(prerenderSource.indexOf("...opaqueMediaProxy") < prerenderSource.indexOf('"/*  /index.html  200"'));
+  assert.ok(prerenderSource.indexOf("...opaqueMediaProxy") < prerenderSource.indexOf('"/*  /app-shell.html  200"'));
 });

@@ -213,7 +213,7 @@ export function ContentNodeRoute() {
 }
 
 function NotFoundContent() {
-  const fallback = <RouteStatus title="Content not found" message="This page is unavailable." />;
+  const fallback = <RouteStatus title="Page not found" message="The page you are looking for does not exist or has moved." />;
   return <WordPressSpecialPageContent pageSlug="404" fallback={fallback} />;
 }
 
