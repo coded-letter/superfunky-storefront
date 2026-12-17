@@ -43,7 +43,7 @@ test("cross-sell studio keeps short copy and cross-sells above the long descript
 
 test("product media stays top-aligned with thumbnails immediately after the main image", () => {
   assert.match(productPage, /layout === "classic"[\s\S]*?lg:items-start/);
-  assert.match(productGallery, /grid content-start gap-4 self-start/);
+  assert.match(productGallery, /grid min-w-0 max-w-full grid-cols-\[minmax\(0,1fr\)\] content-start gap-4 self-start/);
   assert.match(productGallery, /<\/button>[\s\S]*?images\.length > 1[\s\S]*?scrollbar-thin flex gap-3/);
 });
 

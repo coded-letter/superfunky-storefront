@@ -43,12 +43,12 @@ export function ProductGallery({ images, selectedImageId }: ProductGalleryProps)
   if (!selected) return null;
 
   return (
-    <div className="sf-product-gallery funky-product-gallery grid content-start gap-4 self-start">
+    <div className="sf-product-gallery funky-product-gallery grid min-w-0 max-w-full grid-cols-[minmax(0,1fr)] content-start gap-4 self-start">
       <button
         type="button"
         onClick={() => setIsLightboxOpen(true)}
         aria-label={`View ${selected.label} in full screen`}
-        className={`group relative grid aspect-square place-items-center overflow-hidden rounded-3xl bg-gradient-to-br shadow-soft transition hover:shadow-soft-lg ${
+        className={`group relative grid aspect-square w-full min-w-0 max-w-full place-items-center overflow-hidden rounded-3xl bg-gradient-to-br shadow-soft transition hover:shadow-soft-lg ${
           selected.accentClass ?? DEFAULT_ACCENT
         }`}
       >
@@ -58,7 +58,7 @@ export function ProductGallery({ images, selectedImageId }: ProductGalleryProps)
             alt={selected.alt || selected.label}
             priority
             sizes="(min-width: 1024px) 50vw, 100vw"
-            className="block h-full w-full object-contain"
+            className="absolute inset-0 block h-full w-full object-contain"
           />
         ) : (
           <span className="text-sm font-medium text-zinc-500 dark:text-zinc-400">{selected.label}</span>

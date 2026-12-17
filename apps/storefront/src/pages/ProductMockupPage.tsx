@@ -253,7 +253,7 @@ function ProductTemplate({ product }: { product: CmsProductDetail }) {
         layout={productPageLayout}
         gallery={<ProductGallery images={gallery} selectedImageId={selectedGalleryImageId} />}
         summary={(
-          <div className="grid content-start gap-6">
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-6">
           <div className="flex flex-wrap items-center gap-2">
             {badgeLabel ? (
               <span
@@ -302,7 +302,7 @@ function ProductTemplate({ product }: { product: CmsProductDetail }) {
           </div>
 
           {hasPrimaryDescription ? (
-            <div className="prose prose-zinc max-w-none text-sm dark:prose-invert">
+            <div className="prose prose-zinc sf-rich-text min-w-0 max-w-none text-sm dark:prose-invert">
               {renderProductContent(primaryDescriptionHtml)}
             </div>
           ) : null}
@@ -434,7 +434,7 @@ function ProductTemplate({ product }: { product: CmsProductDetail }) {
           {productPageLayout === "studio" && hasSecondaryDescription ? (
             <section className="grid gap-4 border-t border-zinc-200 pt-6 dark:border-zinc-800">
               <h2 className="m-0 font-display text-2xl font-bold">{t("product.details_heading")}</h2>
-              <div className="prose prose-zinc max-w-none dark:prose-invert">
+              <div className="prose prose-zinc sf-rich-text min-w-0 max-w-none dark:prose-invert">
                 {renderProductContent(secondaryDescriptionHtml)}
               </div>
             </section>
@@ -457,13 +457,13 @@ function ProductTemplate({ product }: { product: CmsProductDetail }) {
         )}
         details={productPageLayout === "classic" || isCrossSellStudio ? (
           hasSecondaryDescription || displayAttributes.length ? (
-            <section className={`grid gap-8 border-t border-zinc-200 pt-10 dark:border-zinc-800 ${
+            <section className={`grid grid-cols-[minmax(0,1fr)] gap-8 border-t border-zinc-200 pt-10 dark:border-zinc-800 ${
               hasSecondaryDescription && displayAttributes.length ? "lg:grid-cols-[minmax(0,1fr)_22rem]" : ""
             }`}>
             {hasSecondaryDescription ? (
-              <div>
+              <div className="min-w-0">
                 <h2 className="font-display text-2xl font-bold">{t("product.details_heading")}</h2>
-                <div className="prose prose-zinc max-w-none dark:prose-invert">
+                <div className="prose prose-zinc sf-rich-text min-w-0 max-w-none dark:prose-invert">
                   {renderProductContent(secondaryDescriptionHtml)}
                 </div>
               </div>
@@ -565,7 +565,7 @@ function ProductPageLayoutShell({
   if (layout === "classic") {
     return (
       <>
-        <section className="grid gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(22rem,0.9fr)] lg:items-start">
+        <section className="grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(22rem,0.9fr)] lg:items-start">
           {gallery}
           {summary}
         </section>
@@ -580,13 +580,13 @@ function ProductPageLayoutShell({
     <>
       <section
         data-product-page-layout={layout}
-        className="grid gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(28rem,0.95fr)] lg:items-start"
+        className="grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(28rem,0.95fr)] lg:items-start"
       >
         <div className="lg:sticky lg:top-28 lg:self-start">{gallery}</div>
         <div
           role="region"
           aria-label={t("product.information_aria")}
-          className="grid gap-12"
+          className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-12"
         >
           {summary}
         </div>
