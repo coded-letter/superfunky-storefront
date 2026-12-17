@@ -164,7 +164,11 @@ export function AccountMockupPage() {
       };
     }
     setAccountState((current) => ({ ...current, isLoading: true, error: null }));
-    getStorefrontAccount({ force: accountRevision > 0 })
+    // A cached profile that still awaits confirmation may be stale (the link is usually
+    // opened in another tab), so always re-check it against the backend.
+    const cachedProfile = getCachedStorefrontAccount();
+    const awaitingConfirmation = Boolean(cachedProfile?.emailVerificationRequired && !cachedProfile.emailVerified);
+    getStorefrontAccount({ force: accountRevision > 0 || awaitingConfirmation })
       .then((data) => {
         if (!cancelled) {
           setAccountState((current) => ({
@@ -183,6 +187,21 @@ export function AccountMockupPage() {
       cancelled = true;
     };
   }, [accountRevision, authUserId, shouldLoadAccount]);
+  const awaitingEmailConfirmation = Boolean(
+    accountState.data?.emailVerificationRequired && !accountState.data.emailVerified,
+  );
+  useEffect(() => {
+    if (!awaitingEmailConfirmation) return undefined;
+    const recheck = () => {
+      if (document.visibilityState === "visible") setAccountRevision((revision) => revision + 1);
+    };
+    window.addEventListener("focus", recheck);
+    document.addEventListener("visibilitychange", recheck);
+    return () => {
+      window.removeEventListener("focus", recheck);
+      document.removeEventListener("visibilitychange", recheck);
+    };
+  }, [awaitingEmailConfirmation]);
   const needsOrders = activeTab === "orders" || activeTab === "downloads";
   useEffect(() => {
     let cancelled = false;
@@ -738,25 +757,6 @@ function DashboardPanel({
         <StatCard label={t("account.stat.publishing_role")} value={account?.role || t("account.role.member")} />
       </div>
 
-      <section className="rounded-2xl border border-zinc-200/80 bg-white p-6 shadow-soft dark:border-zinc-800 dark:bg-zinc-900">
-        <h2 className="m-0 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-          Storefront controls
-        </h2>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <AccountControlLink
-            to="/shortcodes"
-            icon={<Sparkles className="h-5 w-5" aria-hidden="true" />}
-            title="Shortcode library"
-            description="Browse public storefront shortcodes and their supported attributes."
-          />
-          <AccountControlLink
-            to="/layout-studio"
-            icon={<Store className="h-5 w-5" aria-hidden="true" />}
-            title="Layout Studio"
-            description="Configure storefront layouts and preview component variants."
-          />
-        </div>
-      </section>
 
       {pushEnabled ? <PushNotificationsCard /> : null}
 
@@ -823,35 +823,6 @@ function DashboardPanel({
         ) : null}
       </div>
     </div>
-  );
-}
-
-function AccountControlLink({
-  to,
-  icon,
-  title,
-  description,
-}: {
-  to: string;
-  icon: ReactNode;
-  title: string;
-  description: string;
-}) {
-  return (
-    <Link
-      to={to}
-      className="group flex items-start gap-3 rounded-xl border border-zinc-200 p-4 no-underline transition hover:border-brand-300 hover:bg-brand-50/50 dark:border-zinc-700 dark:hover:border-brand-600 dark:hover:bg-brand-500/5"
-    >
-      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-300">
-        {icon}
-      </span>
-      <span className="grid gap-1">
-        <span className="font-semibold text-zinc-900 group-hover:text-brand-700 dark:text-zinc-100 dark:group-hover:text-brand-300">
-          {title}
-        </span>
-        <span className="text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">{description}</span>
-      </span>
-    </Link>
   );
 }
 

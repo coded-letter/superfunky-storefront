@@ -34,9 +34,8 @@ test("Layout Studio remains language-independent", () => {
   assert.match(appSource, /\[["']shortcodes["'],\s*["']layout-studio["']\]/);
 });
 
-test("the account control exposes Layout Studio without a capability gate", () => {
-  assert.match(accountPageSource, /to="\/layout-studio"/);
-  assert.doesNotMatch(accountPageSource, /canManageLayouts|manage_options/);
+test("the customer account page does not expose storefront controls", () => {
+  assert.doesNotMatch(accountPageSource, /to="\/layout-studio"|to="\/shortcodes"|Storefront controls/);
 });
 
 test("generated route manifests and sitemaps omit presentation routes", () => {

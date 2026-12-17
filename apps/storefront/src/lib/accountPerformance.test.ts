@@ -21,3 +21,10 @@ test("account profile requests are cached and order history loads only for order
   assert.match(accountPageSource, /shouldLoadAccount = activeTab !== "community"/);
   assert.match(accountPageSource, /account\?\.displayName \|\| authUser\?\.displayName/);
 });
+
+test("unverified cached accounts are re-checked so a confirmed email clears the banner", () => {
+  const source = readFileSync(new URL("../pages/AccountMockupPage.tsx", import.meta.url), "utf8");
+  assert.match(source, /awaitingConfirmation/);
+  assert.match(source, /force: accountRevision > 0 \|\| awaitingConfirmation/);
+  assert.match(source, /addEventListener\("focus", recheck\)/);
+});
