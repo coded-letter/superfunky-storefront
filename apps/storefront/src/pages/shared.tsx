@@ -275,6 +275,8 @@ export function OrderSummaryCard({
   position?: "sticky" | "static";
 }) {
   const t = useT();
+  const translatedTotal = t("checkout.total");
+  const totalLabel = translatedTotal === "checkout.total" ? "Total" : translatedTotal;
   return (
     <aside
       className={`h-fit rounded-2xl border border-zinc-200/80 bg-white p-6 shadow-soft dark:border-zinc-800 dark:bg-zinc-900 ${
@@ -310,7 +312,7 @@ export function OrderSummaryCard({
         <SummaryRow key={row.label} label={row.label} value={row.value} />
       ))}
       {afterRows}
-      <SummaryRow label="Total" value={total} isTotal />
+      <SummaryRow label={totalLabel} value={total} isTotal />
       {beforeCta}
       {ctaDisabled ? (
         <span

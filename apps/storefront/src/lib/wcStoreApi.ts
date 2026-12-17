@@ -222,6 +222,9 @@ export type StoreApiCartItem = {
   name: string;
   sku: string;
   price: string;
+  /** Unit price shown with or without tax according to WooCommerce's cart tax display setting. */
+  prices?: { price?: string };
+  totals?: { line_subtotal?: string; line_subtotal_tax?: string };
   /** Some Store API extensions add explicit parent/variation IDs, but core uses `id`
    * for the purchasable product or variation. */
   product_id?: number;

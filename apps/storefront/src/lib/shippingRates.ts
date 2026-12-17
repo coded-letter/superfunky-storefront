@@ -27,6 +27,7 @@ export function mapShippingOptionsToDisplayMethods(
   backendOptions: StoreApiShippingOption[] | null | undefined,
   fallbackMethods: DisplayShippingMethod[] = [],
   currencyMinorUnit = 0,
+  includeTax = false,
 ): DisplayShippingMethod[] {
   if (!backendOptions?.length) return fallbackMethods;
 
@@ -39,7 +40,8 @@ export function mapShippingOptionsToDisplayMethods(
         id: rateId,
         label: method.name,
         eta: method.delivery_time || method.description || "Estimated delivery time",
-        price: (Number.parseFloat(method.price) || 0) / 10 ** currencyMinorUnit,
+        // Store API rate prices exclude tax; `taxes` is the tax on top of them.
+        price: ((Number.parseFloat(method.price) || 0) + (includeTax ? Number.parseFloat(method.taxes ?? "") || 0 : 0)) / 10 ** currencyMinorUnit,
         packageId: option.package_id,
         rateId,
         selected: method.selected === true,

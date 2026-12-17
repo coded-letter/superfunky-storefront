@@ -8,6 +8,7 @@ import { useAbandonedCartRecovery } from "../lib/abandonedCart";
 import { DEFAULT_FREE_SHIPPING_METHOD, isCartVirtual, mapShippingOptionsToDisplayMethods, resolveFreeShippingThreshold, useCheckoutCart } from "../lib/checkout";
 import { isBackendConfigured } from "@funky/sdk";
 import { storeApiAmount } from "../lib/storeApiMoney";
+import { storeApiDisplayTotals, storeApiPricesIncludeTax, storeApiUnitPrices } from "../lib/storeApiDisplayTotals";
 import { useStorefrontPath } from "../lib/storefrontPaths";
 import { FREE_SHIPPING_THRESHOLD, MOCK_PRODUCTS, OrderSummaryCard, primaryActionButtonClass } from "./shared";
 import { type StoreApiAddress } from "../lib/wcStoreApi";
@@ -95,6 +96,11 @@ export function CartMockupPage() {
     items,
   );
   const cartIsVirtual = isCartVirtual(items);
+  const unitPrices = storeApiUnitPrices(backendCart, items);
+  const linePriceLabel = (item: (typeof items)[number]) => {
+    const unit = unitPrices.get(item.id);
+    return unit === undefined ? item.priceLabel : formatBaseAmount(unit);
+  };
   const displayShippingMethods = mapShippingOptionsToDisplayMethods(
     backendShippingMethods,
     isBackendConfigured
@@ -106,6 +112,7 @@ export function CartMockupPage() {
           { id: "express", label: "Express shipping", eta: "1–2 business days", price: 14 },
         ],
     cartTotals?.currency_minor_unit ?? 0,
+    storeApiPricesIncludeTax(backendCart?.items),
   );
   
   const selectedShipping = displayShippingMethods.find((method) => method.selected) ?? displayShippingMethods[0];
@@ -116,27 +123,30 @@ export function CartMockupPage() {
     FREE_SHIPPING_THRESHOLD,
   );
   const freeShippingThreshold = resolvedFreeShipping.threshold;
-  const authoritativeSubtotal = cartTotals?.total_items !== undefined
-    ? storeApiAmount(cartTotals.total_items, cartTotals)
+  const displayTotals = cartTotals ? storeApiDisplayTotals(cartTotals, backendCart?.items) : null;
+  const authoritativeSubtotal = displayTotals && cartTotals?.total_items !== undefined
+    ? displayTotals.subtotal
     : subtotalAmount;
   const authoritativeSubtotalLabel = cartTotals ? formatBaseAmount(authoritativeSubtotal) : subtotalLabel;
   const freeShippingApplies =
     !cartIsVirtual &&
     (selectedShipping?.price === 0 || (freeShippingThreshold !== null && authoritativeSubtotal >= freeShippingThreshold));
-  const shippingValue = cartTotals
-    ? storeApiAmount(cartTotals.total_shipping, cartTotals)
+  const shippingValue = displayTotals
+    ? displayTotals.shipping
     : items.length === 0 || cartIsVirtual
       ? 0
       : freeShippingApplies
         ? 0
         : selectedShipping?.price ?? 0;
-  const taxValue = cartTotals
-    ? storeApiAmount(cartTotals.total_tax, cartTotals)
+  const taxValue = displayTotals
+    ? displayTotals.taxAdded + displayTotals.taxIncluded
     : authoritativeSubtotal * 0.1;
-  const discountValue = cartTotals ? storeApiAmount(cartTotals.total_discount, cartTotals) : 0;
+  const discountValue = displayTotals ? displayTotals.discount : 0;
   const totalValue = cartTotals
     ? storeApiAmount(cartTotals.total_price, cartTotals)
     : authoritativeSubtotal - discountValue + shippingValue + taxValue;
+  const translatedFees = t("checkout.fees");
+  const feesLabel = translatedFees === "checkout.fees" ? "Fees" : translatedFees;
   const remainingForFreeShipping = freeShippingThreshold !== null ? freeShippingThreshold - authoritativeSubtotal : null;
   const itemLabel = items.length === 1 ? t("cart.item_singular") : t("cart.item_plural");
 
@@ -239,7 +249,7 @@ export function CartMockupPage() {
                           <h2 className="m-0 text-base font-semibold">{item.name}</h2>
                           {item.variantLabel ? <p className="m-0 text-xs text-white/70">{item.variantLabel}</p> : null}
                         </div>
-                        <strong className="shrink-0 text-base font-bold text-white">{item.priceLabel}</strong>
+                        <strong className="shrink-0 text-base font-bold text-white">{linePriceLabel(item)}</strong>
                       </div>
                     </div>
                     <div className="inline-flex w-fit items-center gap-3 rounded-full border border-zinc-200 px-3 py-1.5 text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:text-zinc-200">
@@ -293,7 +303,7 @@ export function CartMockupPage() {
                         <h2 className="m-0 text-base font-semibold text-zinc-900 dark:text-zinc-100">{item.name}</h2>
                         {item.variantLabel ? <p className="m-0 text-sm text-zinc-500 dark:text-zinc-400">{item.variantLabel}</p> : null}
                       </div>
-                      <strong className="text-base font-bold text-zinc-900 dark:text-zinc-100">{item.priceLabel}</strong>
+                      <strong className="text-base font-bold text-zinc-900 dark:text-zinc-100">{linePriceLabel(item)}</strong>
                     </div>
                     <div className="flex items-center justify-between gap-3">
                       <div className="inline-flex items-center gap-3 rounded-full border border-zinc-200 px-3 py-1.5 text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:text-zinc-200">
@@ -339,8 +349,12 @@ export function CartMockupPage() {
               rows={[
                { label: t("cart.subtotal"), value: authoritativeSubtotalLabel },
                ...(discountValue > 0 ? [{ label: t("checkout.discount"), value: `-${formatBaseAmount(discountValue)}` }] : []),
+               ...(displayTotals && displayTotals.fees > 0 ? [{ label: feesLabel, value: formatBaseAmount(displayTotals.fees) }] : []),
                { label: t("cart.shipping"), value: cartIsVirtual ? t("cart.digital_delivery") : shippingValue === 0 ? t("cart.free") : formatBaseAmount(shippingValue) },
-               { label: t("cart.tax"), value: formatBaseAmount(taxValue) },
+               {
+                 label: displayTotals?.inclusive ? t("checkout.tax_included") : t("cart.tax"),
+                 value: formatBaseAmount(taxValue),
+               },
               ]}
               afterRows={
                 cartIsVirtual ? null : (

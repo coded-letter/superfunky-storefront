@@ -292,6 +292,7 @@ type CatalogTagsResult = {
 
 type StoreApiCatalogProduct = {
   id: number;
+  extensions?: { "funkycommerce/related"?: { upsell_ids?: number[]; cross_sell_ids?: number[] } };
   name: string;
   slug: string;
   permalink: string;
@@ -1511,6 +1512,26 @@ export async function getProductByUriOrSlug(
   });
 }
 
+async function getStoreApiProductCardsByIds(ids: number[] | undefined) {
+  const list = (ids ?? []).filter((id) => Number.isInteger(id) && id > 0).slice(0, 12);
+  if (!list.length) return [];
+  const endpoint = restUrl(`wc/store/v1/products?include=${list.join(",")}&per_page=${list.length}`);
+  if (!endpoint) return [];
+  try {
+    const response = await fetch(endpoint, { headers: { Accept: "application/json" } });
+    if (!response.ok) return [];
+    const payload: unknown = await response.json();
+    if (!Array.isArray(payload)) return [];
+    const byId = new Map((payload as StoreApiCatalogProduct[]).map((item) => [item.id, item]));
+    return list.flatMap((id) => {
+      const item = byId.get(id);
+      return item ? [mapProductCard(mapStoreApiCatalogProduct(item))] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
 async function getStoreApiProductDetail(slug: string, languageCode: string): Promise<CmsProductDetail | null> {
   if (await isRestRouteAvailable("/wc/store/v1/products") !== true) return null;
   const endpoint = restUrl(`wc/store/v1/products?slug=${encodeURIComponent(slug)}&per_page=1`);
@@ -1529,6 +1550,11 @@ async function getStoreApiProductDetail(slug: string, languageCode: string): Pro
 
   const rawProduct = mapStoreApiCatalogProduct(product);
   const card = mapProductCard(rawProduct);
+  const relatedIds = product.extensions?.["funkycommerce/related"];
+  const [upsellCards, crossSellCards] = await Promise.all([
+    getStoreApiProductCardsByIds(relatedIds?.upsell_ids),
+    getStoreApiProductCardsByIds(relatedIds?.cross_sell_ids),
+  ]);
   const gallery = [
     rawProduct.image,
     ...(rawProduct.galleryImages?.nodes || []),
@@ -1604,8 +1630,8 @@ async function getStoreApiProductDetail(slug: string, languageCode: string): Pro
     tags: mapTerms(rawProduct.productTags?.nodes),
     brands: mapTerms(rawProduct.productBrands?.nodes),
     related: [],
-    upsells: [],
-    crossSells: [],
+    upsells: upsellCards,
+    crossSells: crossSellCards,
     reviews: reviews.map(mapStoreApiReview),
     seo: mapSeo(null, null),
     externalButtonText: null,

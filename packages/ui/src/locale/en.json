@@ -71,6 +71,8 @@
   "checkout.discount": "Discount",
   "checkout.shipping": "Shipping",
   "checkout.tax": "Tax",
+  "checkout.tax_included": "Tax included",
+  "checkout.total": "Total",
   "checkout.free": "Free",
   "checkout.free_shipping_nudge": "left to free standard shipping — back to cart",
   "checkout.back_to_cart": "back to cart",
