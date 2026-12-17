@@ -32,6 +32,7 @@ import { getStorefrontAccount } from "../lib/account";
 import { claimCheckoutOrder } from "../lib/checkoutAccount";
 import { createOrderConfirmation, saveOrderConfirmation } from "../lib/orderConfirmation";
 import { storeApiAmount } from "../lib/storeApiMoney";
+import { storeApiDisplayTotals, storeApiPricesIncludeTax, storeApiUnitPrices } from "../lib/storeApiDisplayTotals";
 import { isValidEmail, isValidPhone, validateCheckoutForm } from "../lib/validation";
 import { FREE_SHIPPING_THRESHOLD, InputMock, OrderSummaryCard } from "./shared";
 import { type StoreApiAddress } from "../lib/wcStoreApi";
@@ -852,7 +853,9 @@ export function CheckoutMockupPage() {
         : []
       : FALLBACK_SHIPPING_METHODS,
     checkoutTotals?.currency_minor_unit ?? 0,
+    storeApiPricesIncludeTax(checkoutCart?.items),
   );
+  const unitPrices = storeApiUnitPrices(checkoutCart, items);
   useEffect(() => {
     const backendSelected = displayShippingMethods.find((method) => method.selected);
     if (backendSelected && shippingMethod !== backendSelected.id) {
@@ -864,8 +867,9 @@ export function CheckoutMockupPage() {
     }
   }, [displayShippingMethods, shippingMethod]);
   const selectedShipping = displayShippingMethods.find((method) => method.id === shippingMethod) ?? displayShippingMethods[0];
-  const authoritativeSubtotal = checkoutTotals?.total_items !== undefined
-    ? storeApiAmount(checkoutTotals.total_items, checkoutTotals)
+  const displayTotals = checkoutTotals ? storeApiDisplayTotals(checkoutTotals, checkoutCart?.items) : null;
+  const authoritativeSubtotal = displayTotals && checkoutTotals?.total_items !== undefined
+    ? displayTotals.subtotal
     : subtotalAmount;
   const authoritativeSubtotalLabel = checkoutTotals ? formatBaseAmount(authoritativeSubtotal) : subtotalLabel;
   const resolvedFreeShipping = resolveFreeShippingThreshold(
@@ -884,30 +888,33 @@ export function CheckoutMockupPage() {
     );
   const fallbackShippingValue = shouldHideShipping ? 0 : freeShippingApplies ? 0 : selectedShipping?.price ?? 0;
   const remainingForFreeShipping = freeShippingThreshold !== null ? freeShippingThreshold - authoritativeSubtotal : null;
-  const shippingValue = checkoutTotals
-    ? storeApiAmount(checkoutTotals.total_shipping, checkoutTotals)
+  const shippingValue = displayTotals
+    ? displayTotals.shipping
     : fallbackShippingValue;
-  const taxValue = checkoutTotals
-    ? storeApiAmount(checkoutTotals.total_tax, checkoutTotals)
+  const taxValue = displayTotals
+    ? displayTotals.taxAdded + displayTotals.taxIncluded
     : isBackendConfigured
       ? 0
       : authoritativeSubtotal * 0.1;
-  const discountValue = checkoutTotals
-    ? storeApiAmount(checkoutTotals.total_discount, checkoutTotals)
+  const discountValue = displayTotals
+    ? displayTotals.discount
     : 0;
   const totalValue = checkoutTotals
     ? storeApiAmount(checkoutTotals.total_price, checkoutTotals)
     : authoritativeSubtotal - discountValue + shippingValue + taxValue;
 
+  const translatedFees = t("checkout.fees");
+  const feesLabel = translatedFees === "checkout.fees" ? "Fees" : translatedFees;
   const summaryRows = [
     { label: t("checkout.subtotal"), value: authoritativeSubtotalLabel },
     ...(discountValue > 0 ? [{ label: t("checkout.discount"), value: `-${formatBaseAmount(discountValue)}` }] : []),
+    ...(displayTotals && displayTotals.fees > 0 ? [{ label: feesLabel, value: formatBaseAmount(displayTotals.fees) }] : []),
     {
       label: t("checkout.shipping"),
       value: shouldHideShipping ? t("cart.digital_delivery") : shippingValue === 0 ? t("checkout.free") : formatBaseAmount(shippingValue),
     },
     {
-      label: t("checkout.tax"),
+      label: displayTotals?.inclusive ? t("checkout.tax_included") : t("checkout.tax"),
       value: isBackendConfigured && !checkoutTotals ? "—" : formatBaseAmount(taxValue),
     },
   ];
@@ -1636,7 +1643,7 @@ export function CheckoutMockupPage() {
               name: item.name,
               variant: item.variantLabel ?? "",
               quantity: item.quantity,
-              price: item.priceLabel,
+              price: unitPrices.has(item.id) ? formatBaseAmount(unitPrices.get(item.id) as number) : item.priceLabel,
             }))}
             freeShippingNotice={
               !shouldHideShipping && remainingForFreeShipping !== null && remainingForFreeShipping > 0

@@ -71,6 +71,8 @@
   "checkout.discount": "割引",
   "checkout.shipping": "送料",
   "checkout.tax": "税金",
+  "checkout.tax_included": "税込",
+  "checkout.total": "合計",
   "checkout.free": "無料",
   "checkout.free_shipping_nudge": "で通常配送が無料になります — カートに戻る",
   "checkout.back_to_cart": "カートに戻る",

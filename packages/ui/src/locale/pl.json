@@ -71,6 +71,8 @@
   "checkout.discount": "Rabat",
   "checkout.shipping": "Dostawa",
   "checkout.tax": "Podatek",
+  "checkout.tax_included": "W tym podatek",
+  "checkout.total": "Razem",
   "checkout.free": "Gratis",
   "checkout.free_shipping_nudge": "do darmowej standardowej dostawy — wróć do koszyka",
   "checkout.back_to_cart": "wróć do koszyka",
