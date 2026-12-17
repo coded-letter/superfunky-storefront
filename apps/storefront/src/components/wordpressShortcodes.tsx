@@ -18,7 +18,7 @@ import {
   type SocialFeedLayout,
 } from "@funky/ui";
 import { AlertTriangle, CheckCircle2, Download, LifeBuoy, Mail, MapPin, Package, Printer, Star, Truck, UserCircle2 } from "lucide-react";
-import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { getOrderById, type AccountOrder } from "../lib/account";
 import {
@@ -59,11 +59,12 @@ import {
   normalizeCommunityMemberTypes,
 } from "../lib/communityMemberTypes";
 import { ElevenLabsHeadlessReader } from "./ElevenLabsHeadlessReader";
+import { LazyShortcodeBoundary, lazyWithRetry } from "./LazyShortcodeBoundary";
 
 export type WordPressShortcodeAttributes = Record<string, string>;
 export type WordPressShortcodeRenderer = (attributes: WordPressShortcodeAttributes) => ReactNode;
 
-const LazyChatAssistantShortcode = lazy(() =>
+const LazyChatAssistantShortcode = lazyWithRetry(() =>
   import("./ChatAssistantShortcode").then((module) => ({ default: module.ChatAssistantShortcode })),
 );
 
@@ -1559,9 +1560,11 @@ export const WORDPRESS_SHORTCODE_RENDERERS: Record<string, WordPressShortcodeRen
   "video-hero": (attributes) => <VideoHeroShortcode attributes={attributes} />,
   "spotify-radio": (attributes) => <SpotifyRadioShortcode attributes={attributes} />,
   chat_assistant: () => (
-    <Suspense fallback={<ContentLoadingState compact label="Loading AI Assistant" />}>
-      <LazyChatAssistantShortcode />
-    </Suspense>
+    <LazyShortcodeBoundary>
+      <Suspense fallback={<ContentLoadingState compact label="Loading AI Assistant" />}>
+        <LazyChatAssistantShortcode />
+      </Suspense>
+    </LazyShortcodeBoundary>
   ),
   categories: (attributes) => <CategoriesShortcode attributes={attributes} />,
   slider: (attributes) => <SliderShortcode attributes={attributes} />,

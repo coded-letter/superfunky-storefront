@@ -27,6 +27,7 @@ import { WORDPRESS_SHORTCODE_RENDERERS } from "../components/wordpressShortcodes
 import { APPLICATION_SHORTCODE_RENDERERS } from "../components/applicationShortcodeRenderers";
 import { useIncrementalData } from "@funky/sdk/react";
 import { getProductByUriOrSlug, normalizeProductDetail, resolveProductPriceMode, type CmsProductDetail } from "../lib/commerce";
+import { buildProductStructuredData } from "../lib/productJsonLd.mjs";
 import { createReview } from "../lib/comments";
 import { useCanonicalContentLanguage } from "../lib/useCanonicalContentLanguage";
 import { mountCmsBehaviors, sanitizeCmsHtml } from "../lib/cmsBehaviors";
@@ -68,7 +69,7 @@ function ProductTemplate({ product }: { product: CmsProductDetail }) {
   const t = useT();
   const contentRef = useRef<HTMLDivElement>(null);
   const shopPath = useStorefrontPath("shop", "/shop");
-  const { formatBaseAmount, currencyCode, convertSelectedToBase } = useCurrency();
+  const { formatBaseAmount, currencyCode, baseCurrency, convertSelectedToBase } = useCurrency();
   const {
     productPageLayout,
     relatedProductsColumns,
@@ -239,6 +240,7 @@ function ProductTemplate({ product }: { product: CmsProductDetail }) {
         twitterTitle={product.seo.twitterTitle || undefined}
         twitterDescription={product.seo.twitterDescription || undefined}
         schema={{ pageType: product.seo.pageType || "ItemPage" }}
+        refineJsonLd={(node) => buildProductStructuredData({ base: node, product, currency: baseCurrency })}
         breadcrumbs={product.seo.breadcrumbs}
         translations={product.translations.map((translation) => ({
           languageCode: translation.languageCode,

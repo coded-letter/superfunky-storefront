@@ -60,6 +60,8 @@ export type SeoProps = {
   twitterTitle?: string;
   twitterDescription?: string;
   schema?: SeoSchema;
+  /** Refines the generated page JSON-LD node (e.g. into a Product with offers). */
+  refineJsonLd?: (node: Record<string, unknown>) => Record<string, unknown>;
   /** JSON-LD breadcrumb trail — position is derived from array order. */
   breadcrumbs?: { name: string; url: string }[];
   /** Other-language versions of this same page, for hreflang alternates. */
@@ -93,6 +95,7 @@ export function Seo({
   twitterTitle,
   twitterDescription,
   schema,
+  refineJsonLd,
   breadcrumbs,
   translations = [],
 }: SeoProps) {
@@ -275,7 +278,7 @@ export function Seo({
       {xDefaultHref ? <link rel="alternate" hrefLang="x-default" href={xDefaultHref} /> : null}
 
       {breadcrumbJsonLd ? <script type="application/ld+json">{JSON.stringify(breadcrumbJsonLd)}</script> : null}
-      <script type="application/ld+json">{JSON.stringify(pageJsonLd)}</script>
+      <script type="application/ld+json">{JSON.stringify(refineJsonLd ? refineJsonLd(pageJsonLd) : pageJsonLd)}</script>
     </Helmet>
   );
 }

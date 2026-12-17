@@ -124,7 +124,7 @@ function PostMockupPageInner({
   const reviewSummary = summarizeReviews(post.comments);
 
   return (
-    <div className="grid gap-10">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-10">
       <Seo
         title={post.seo.title || post.title}
         description={description || undefined}
@@ -167,8 +167,8 @@ function PostMockupPageInner({
       />
       <Breadcrumbs items={breadcrumbs} includeStructuredData={false} />
 
-      <article itemScope itemType="https://schema.org/Article" className="grid gap-8">
-        <header className="grid gap-4">
+      <article itemScope itemType="https://schema.org/Article" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8">
+        <header className="grid min-w-0 gap-4">
           {post.categories.length ? (
             <div className="flex flex-wrap gap-2">
               {post.categories.map((category) => (
@@ -183,7 +183,7 @@ function PostMockupPageInner({
             </div>
           ) : null}
 
-          <h1 itemProp="headline" className="m-0 text-3xl font-bold text-zinc-900 dark:text-zinc-100 sm:text-4xl">
+          <h1 itemProp="headline" className="m-0 break-words text-3xl font-bold text-zinc-900 dark:text-zinc-100 sm:text-4xl">
             {post.title}
           </h1>
 
@@ -244,7 +244,7 @@ function PostMockupPageInner({
           <TocDotRail entries={tocEntries} side={tocLayout === "rail-right" ? "right" : "left"} />
         ) : null}
 
-        <div className={tocLayout === "current" ? "grid gap-8 lg:grid-cols-[240px_1fr]" : "grid gap-8"}>
+        <div className={tocLayout === "current" ? "grid gap-8 lg:grid-cols-[240px_minmax(0,1fr)]" : "grid grid-cols-[minmax(0,1fr)] gap-8"}>
           {tocLayout === "current" ? (
             <div className="order-2 lg:order-1">
               <div className={`grid gap-4 lg:sticky ${sharePosition === "on-image" ? "lg:top-0" : "lg:top-28"}`}>
@@ -268,7 +268,7 @@ function PostMockupPageInner({
             </div>
           ) : null}
           {tocLayout === "above" && tocEntries.length ? (
-            <div className="grid gap-4">
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
               <TableOfContents entries={tocEntries} />
               {sharePosition !== "on-image" ? (
                 <div className="rounded-2xl border border-zinc-200/80 bg-white p-3 shadow-soft dark:border-zinc-800 dark:bg-zinc-900">
@@ -491,7 +491,7 @@ function PostContentBody({
       ref={contentRef}
       data-blog-root
       itemProp="articleBody"
-      className={`wp-site-blocks entry-content is-layout-flow grid gap-5 text-[15px] leading-relaxed text-zinc-700 dark:text-zinc-300 ${className ?? ""}`}
+      className={`wp-site-blocks entry-content is-layout-flow grid min-w-0 max-w-full grid-cols-[minmax(0,1fr)] gap-5 break-words text-[15px] leading-relaxed text-zinc-700 dark:text-zinc-300 ${className ?? ""}`}
     >
       <ElevenLabsExistingMarkupAssets postId={postId} />
 

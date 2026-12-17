@@ -755,6 +755,44 @@ html[data-storefront-checkout="true"] .storefront-recent-orders {
     width: auto;
   }
 
+  .wp-site-blocks.entry-content :where(p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption, td, th, a) {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .wp-site-blocks.entry-content :where(img, video, canvas, svg, iframe, embed, object, figure) {
+    max-width: 100%;
+  }
+
+  .wp-site-blocks.entry-content :where(img, video) {
+    height: auto;
+  }
+
+  .wp-site-blocks.entry-content :where(.wp-block-table, .table-responsive) {
+    -webkit-overflow-scrolling: touch;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .wp-site-blocks.entry-content :where(.wp-block-table > table) {
+    min-width: max-content;
+  }
+
+  .wp-site-blocks.entry-content :where(table):not(.wp-block-table > table) {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .wp-site-blocks.entry-content :where(table) :where(td, th) {
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+
+  .wp-site-blocks.entry-content :where(h1, h2, h3, h4) {
+    hyphens: auto;
+  }
+
   .wp-site-blocks.entry-content pre {
     max-width: 100%;
     overflow-x: auto;

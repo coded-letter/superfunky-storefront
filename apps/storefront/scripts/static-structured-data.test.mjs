@@ -43,7 +43,7 @@ test("products without a price or rating omit offers and aggregateRating", () =>
   assert.equal(data.aggregateRating, undefined);
 });
 
-test("posts emit Article details, author, publisher and rating", () => {
+test("posts emit Article details, author and publisher without an invalid aggregateRating", () => {
   const data = buildStaticStructuredData({
     route: { type: "Post" }, siteName: "Shop", currency: "EUR", absoluteUrl: abs,
     base: { "@context": "https://schema.org", "@type": "Article", name: "T", url: "https://s.test/blog/t/" },
@@ -58,7 +58,7 @@ test("posts emit Article details, author, publisher and rating", () => {
   assert.equal(data.publisher.name, "Shop");
   assert.deepEqual(data.articleSection, ["News"]);
   assert.equal(data.keywords, "a, b");
-  assert.equal(data.aggregateRating.ratingValue, 4);
+  assert.equal(data.aggregateRating, undefined);
   assert.equal(data.commentCount, 2);
 });
 

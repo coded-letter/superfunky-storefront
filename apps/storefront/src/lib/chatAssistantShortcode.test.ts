@@ -10,7 +10,7 @@ const themeFunctions = readFileSync(
 );
 
 test("renders chat_assistant with the lightweight headless component", () => {
-  assert.match(rendererRegistry, /lazy\(\(\)\s*=>\s*[\s\S]*import\("\.\/ChatAssistantShortcode"\)/);
+  assert.match(rendererRegistry, /lazyWithRetry\(\(\)\s*=>\s*[\s\S]*import\("\.\/ChatAssistantShortcode"\)/);
   assert.match(rendererRegistry, /chat_assistant:\s*\(\)\s*=>\s*\([\s\S]*<LazyChatAssistantShortcode \/>/);
   assert.match(source, /fetch\(endpoints\.config/);
   assert.match(source, /fetch\(endpoints\.chat/);
