@@ -145,7 +145,7 @@ test("flagship static-first builds emit route-specific hydration for public cont
   assert.match(prerenderSource, /staticContentHydrationAssets\.get\(route\.path\)/);
   assert.match(prerenderSource, /const writeHydrationAssets = artifactConfig\.delivery === "static-first"/);
   assert.match(prerenderSource, /if \(writeHydrationAssets\) \{/);
-  assert.match(prerenderSource, /STATIC_CONTENT_REQUEST_COOLDOWN_MS = 1_000/);
+  assert.match(prerenderSource, /STATIC_CONTENT_REQUEST_COOLDOWN_MS = 250/);
   assert.match(prerenderSource, /Static-first route seeding stopped after a backend timeout/);
   assert.match(prerenderSource, /artifactConfig\.delivery === "static-first" && isBackendTimeoutError\(error\)/);
   assert.match(prerenderSource, /artifactConfig\.delivery === "static-first"[\s\S]*24 \* 60 \* 60 \* 1_000/);

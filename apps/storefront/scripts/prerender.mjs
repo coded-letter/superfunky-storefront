@@ -1,6 +1,13 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { runWithConcurrency } from "./concurrency.mjs";
+import {
+  NOT_FOUND_ASSET_RULES,
+  homepageAliasRules,
+  renderFallbackNotFoundHtml,
+  selectCmsNotFoundRoute,
+} from "./static-404.mjs";
 import { brandPaletteCssVariables } from "../../../packages/ui/src/state/brandPalettes.mjs";
 import {
   createWordPressElementTypographyCss,
@@ -744,7 +751,8 @@ class GraphqlHttpError extends Error {
 }
 
 const GRAPHQL_REQUEST_COOLDOWN_MS = 250;
-const STATIC_CONTENT_REQUEST_COOLDOWN_MS = 1_000;
+const STATIC_CONTENT_REQUEST_COOLDOWN_MS = 250;
+const STATIC_CONTENT_CONCURRENCY = 4;
 let graphqlRequestQueue = Promise.resolve();
 let graphqlTransportFailure = null;
 
@@ -3021,7 +3029,7 @@ async function buildStaticContentHydrationAssets(routes, languages, generatedAt)
     ));
   const assets = new Map();
 
-  for (const route of eligibleRoutes) {
+  const seedRoute = async (route) => {
     const languageCode = route.lang.toLowerCase();
     const backendLanguageCode = languageMap.get(languageCode) || languageCode.toUpperCase();
     const routeUri = route.path === "/" ? "/" : `${route.path.replace(/\/+$/, "")}/`;
@@ -3059,7 +3067,7 @@ async function buildStaticContentHydrationAssets(routes, languages, generatedAt)
       }
       if (value?.enrichmentIncomplete) {
         console.warn(`[hydration] Skipping incomplete archive seed for ${route.path}; runtime loading remains enabled.`);
-        continue;
+        return;
       }
       if (cacheKey && value) {
         route.structuredSource = value;
@@ -3096,7 +3104,8 @@ async function buildStaticContentHydrationAssets(routes, languages, generatedAt)
     if (seeded && writeHydrationAssets) {
       await new Promise((resolveDelay) => setTimeout(resolveDelay, STATIC_CONTENT_REQUEST_COOLDOWN_MS));
     }
-  }
+  };
+  await runWithConcurrency(eligibleRoutes, STATIC_CONTENT_CONCURRENCY, seedRoute);
   return assets;
 }
 
@@ -3512,6 +3521,32 @@ function parseJsonSetting(value, fallback, label) {
   }
 }
 
+// Real 404 documents for Netlify: the editable CMS 404 page per language, else a branded static page.
+async function writeNotFoundPages() {
+  const languages = [...new Set([defaultLanguage, ...configuredLanguageCodes])];
+  const fallbackHtml = renderFallbackNotFoundHtml({
+    siteName: staticChromeConfig.storeName,
+    iconUrl: staticChromeConfig.iconUrl,
+    lang: defaultLanguage,
+    themeCss: renderStaticThemeVariables(
+      staticChromeConfig.colors,
+      staticChromeConfig.brandPalette,
+      staticChromeConfig.brandGradientStyle,
+      staticChromeConfig.themeMaxWidthPx,
+      staticChromeConfig.themeRadiusPx,
+    ),
+  });
+  for (const language of languages) {
+    const cmsRoute = selectCmsNotFoundRoute(routes, language, defaultLanguage);
+    const html = cmsRoute ? await renderRoute(cmsRoute) : fallbackHtml;
+    const isDefault = language === defaultLanguage;
+    const target = isDefault ? "404.html" : `${language}/404.html`;
+    if (!isDefault && !cmsRoute) continue;
+    await mkdir(dirname(resolve(outputDirectory, target)), { recursive: true });
+    await writeFile(resolve(outputDirectory, target), html);
+  }
+}
+
 function renderRedirects(appleMerchantFileEnabled) {
   const rules = parseJsonSetting(staticGenerationConfig.redirectRules, [], "Frontend redirects");
   const renderedRules = Array.isArray(rules)
@@ -3545,6 +3580,7 @@ function renderRedirects(appleMerchantFileEnabled) {
     : [];
   return composeNetlifyRedirects(staticGenerationConfig.netlifyRedirects, [
     "/login  /auth  301",
+    ...homepageAliasRules(configuredLanguageCodes.length > 1 ? configuredLanguageCodes : []),
     "/product.feed.xml  /product-feed.xml  301",
     ...redirectRules,
     ...cmsRouteRedirects,
@@ -3558,6 +3594,7 @@ function renderRedirects(appleMerchantFileEnabled) {
     ...mediaDocumentProxy,
     ...siteIconProxy,
     ...rewriteRules,
+    ...NOT_FOUND_ASSET_RULES,
     "/*  /index.html  200",
   ]);
 }
@@ -3664,7 +3701,24 @@ try {
   );
 }
 const staticStyleAsset = await buildStaticStyleAsset(staticChromeConfig);
-const effectiveSiteUrl = (environmentSiteUrl || staticGenerationConfig.frontendUrl)?.replace(/\/+$/, "");
+// The WordPress backend host must never become the public canonical/sitemap origin; crawlers would index it.
+function isBackendHostUrl(value) {
+  try {
+    return Boolean(value && graphqlEndpoint && new URL(value).hostname === new URL(graphqlEndpoint).hostname);
+  } catch {
+    return false;
+  }
+}
+const publicSiteUrlCandidates = [
+  environmentSiteUrl,
+  staticGenerationConfig.frontendUrl,
+  process.env.URL,
+  process.env.DEPLOY_PRIME_URL,
+].map((value) => value?.trim().replace(/\/+$/, "")).filter(Boolean);
+const effectiveSiteUrl = publicSiteUrlCandidates.find((value) => !isBackendHostUrl(value));
+if (effectiveSiteUrl !== publicSiteUrlCandidates[0] && publicSiteUrlCandidates[0]) {
+  console.warn(`[seo] VITE_SITE_URL (${publicSiteUrlCandidates[0]}) points at the WordPress backend; using ${effectiveSiteUrl || "a relative origin"} for canonical, hreflang and sitemap URLs. Set VITE_SITE_URL to the public storefront domain.`);
+}
 const sitemapOrigin = effectiveSiteUrl || "http://localhost:4173";
 
 let routeSeoSupported = false;
@@ -3833,11 +3887,13 @@ if (!staticGenerationConfig.sitemapEnabled) {
   await rm(resolve(outputDirectory, "sitemap"), { recursive: true, force: true });
 }
 
-for (const route of routes) {
+await runWithConcurrency(routes, 6, async (route) => {
   const routeDirectory = resolve(outputDirectory, prerenderRouteDirectoryPath(route.path));
   await mkdir(routeDirectory, { recursive: true });
   await writeFile(resolve(routeDirectory, "index.html"), await renderRoute(route));
-}
+});
+
+await writeNotFoundPages();
 
 await writeFile(
   resolve(outputDirectory, "static-routes.json"),

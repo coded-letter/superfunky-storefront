@@ -236,9 +236,9 @@ test("prerender gives equivalent multilingual home pages distinct language-root 
   assert.equal(polishHome?.path, "/");
   assert.equal(polishHome?.lang, "pl");
   assert.equal(polishHome?.canonical, "/");
-  assert.equal(englishHome?.path, "/en");
+  assert.equal(englishHome?.path, "/en/");
   assert.equal(englishHome?.lang, "en");
-  assert.equal(englishHome?.canonical, "/en");
+  assert.equal(englishHome?.canonical, "/en/");
   assert.equal(
     cmsRouteFromNode(
       { __typename: "Page", title: "Home", uri: "/", isFrontPage: true, language: { code: "EN" } },

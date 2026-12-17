@@ -913,10 +913,13 @@ export function CheckoutMockupPage() {
       label: t("checkout.shipping"),
       value: shouldHideShipping ? t("cart.digital_delivery") : shippingValue === 0 ? t("checkout.free") : formatBaseAmount(shippingValue),
     },
-    {
-      label: displayTotals?.inclusive ? t("checkout.tax_included") : t("checkout.tax"),
-      value: isBackendConfigured && !checkoutTotals ? "—" : formatBaseAmount(taxValue),
-    },
+    // Tax-exclusive shops with nothing to add (tax disabled, or a coupon zeroing it) show no tax row.
+    ...(isBackendConfigured && (!displayTotals || (!displayTotals.inclusive && taxValue <= 0))
+      ? []
+      : [{
+          label: displayTotals?.inclusive ? t("checkout.tax_included") : t("checkout.tax"),
+          value: formatBaseAmount(taxValue),
+        }]),
   ];
 
   const couponSection = (

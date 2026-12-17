@@ -55,7 +55,9 @@ export function normalizeLanguageRoutePath(path, languageCode, configuredLanguag
     return hasPrefix ? `/${segments.slice(1).join("/")}` || "/" : path;
   }
   const selected = codes.includes(languageCode?.toLowerCase()) ? languageCode.toLowerCase() : codes[0];
-  return `/${selected}${hasPrefix ? `/${segments.slice(1).join("/")}` : path === "/" ? "" : path}`;
+  const tail = hasPrefix ? segments.slice(1).join("/") : path === "/" ? "" : path;
+  // Language roots keep a trailing slash so /en/ is the single canonical home.
+  return tail ? `/${selected}${hasPrefix ? "/" : ""}${tail}` : `/${selected}/`;
 }
 
 export function cmsRouteFromNode(node, connectionName, defaultLanguage = "en", configuredLanguageCodes = []) {

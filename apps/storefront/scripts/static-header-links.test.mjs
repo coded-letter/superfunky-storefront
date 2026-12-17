@@ -29,7 +29,7 @@ test("the static route registry is populated before per-route rendering starts",
   );
   assert.match(
     prerenderSource,
-    /staticRouteRegistryEntries = buildStaticRouteRegistryEntries\(routes\);[\s\S]*?for \(const route of routes\) \{/,
+    /staticRouteRegistryEntries = buildStaticRouteRegistryEntries\(routes\);[\s\S]*?runWithConcurrency\(routes, 6/,
   );
 });
 
