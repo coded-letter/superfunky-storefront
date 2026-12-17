@@ -3538,6 +3538,11 @@ function renderRedirects(appleMerchantFileEnabled) {
   const opaqueMediaProxy = [...publicMediaProxyRoutes]
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([publicPath, target]) => `${publicPath}  ${target}  200!`);
+  const configuredIcon = staticChromeConfig.iconUrl;
+  // Crawlers request these root paths directly, bypassing the page's <link> tags.
+  const siteIconProxy = configuredIcon && !/\s/.test(configuredIcon)
+    ? ["/favicon.ico", "/apple-touch-icon.png", "/icons/app/apple-touch-icon.png"].map((path) => `${path}  ${configuredIcon}  200!`)
+    : [];
   return composeNetlifyRedirects(staticGenerationConfig.netlifyRedirects, [
     "/login  /auth  301",
     "/product.feed.xml  /product-feed.xml  301",
@@ -3551,6 +3556,7 @@ function renderRedirects(appleMerchantFileEnabled) {
       : []),
     ...opaqueMediaProxy,
     ...mediaDocumentProxy,
+    ...siteIconProxy,
     ...rewriteRules,
     "/*  /index.html  200",
   ]);
