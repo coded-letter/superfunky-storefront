@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { splitInlineHydrationSeeds } from "../src/lib/inlineHydrationSeeds.mjs";
+import { replaceSiteIconLinks, renderSiteIconLinks, selfHostSiteIcon } from "./site-icon.mjs";
 import { runWithConcurrency } from "./concurrency.mjs";
 import {
   NOT_FOUND_ASSET_RULES,
@@ -1993,12 +1994,9 @@ async function renderRoute(route) {
       ? `<script type="application/json" id="storefront-static-hydration-assets">${JSON.stringify(hydrationAssetUrls).replaceAll("<", "\\u003c")}</script>`
       : "",
   ].filter(Boolean);
-  if (routeChromeConfig.iconUrl) {
+  if (staticSiteIconHref || routeChromeConfig.iconUrl) {
     rendered = rendered.replace(/\s*<link\b[^>]*\brel=(["'])(?:icon|shortcut icon|apple-touch-icon)\1[^>]*>/gi, "");
-    staticHead.push(
-      `<link rel="icon" href="${escapeAttribute(routeChromeConfig.iconUrl)}">`,
-      `<link rel="apple-touch-icon" href="${escapeAttribute(routeChromeConfig.iconUrl)}">`,
-    );
+    staticHead.push(...renderSiteIconLinks(staticSiteIconHref || routeChromeConfig.iconUrl, escapeAttribute));
   }
   if (staticHead.length) {
     rendered = rendered.replace("</head>", `    ${staticHead.join("\n    ")}\n  </head>`);
@@ -3480,15 +3478,16 @@ async function writeProjectManifest(chromeConfig) {
   }
   if (chromeConfig.tagline?.trim()) manifest.description = chromeConfig.tagline.trim();
   manifest.lang = defaultLanguage;
-  if (chromeConfig.iconUrl) {
-    const type = manifestIconType(chromeConfig.iconUrl);
+  const manifestIconUrl = staticSiteIconHref || chromeConfig.iconUrl;
+  if (manifestIconUrl) {
+    const type = manifestIconType(manifestIconUrl);
     manifest.icons = [
-      { src: chromeConfig.iconUrl, sizes: "192x192 512x512", ...(type ? { type } : {}), purpose: "any" },
-      { src: chromeConfig.iconUrl, sizes: "192x192 512x512", ...(type ? { type } : {}), purpose: "maskable" },
+      { src: manifestIconUrl, sizes: "192x192 512x512", ...(type ? { type } : {}), purpose: "any" },
+      { src: manifestIconUrl, sizes: "192x192 512x512", ...(type ? { type } : {}), purpose: "maskable" },
     ];
     manifest.shortcuts = (manifest.shortcuts || []).map((shortcut) => ({
       ...shortcut,
-      icons: [{ src: chromeConfig.iconUrl, sizes: "192x192", ...(type ? { type } : {}) }],
+      icons: [{ src: manifestIconUrl, sizes: "192x192", ...(type ? { type } : {}) }],
     }));
   }
   await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
@@ -3537,7 +3536,7 @@ async function writeNotFoundPages() {
   const languages = [...new Set([defaultLanguage, ...configuredLanguageCodes])];
   const fallbackHtml = renderFallbackNotFoundHtml({
     siteName: staticChromeConfig.storeName,
-    iconUrl: staticChromeConfig.iconUrl,
+    iconUrl: staticSiteIconHref || staticChromeConfig.iconUrl,
     lang: defaultLanguage,
     themeCss: renderStaticThemeVariables(
       staticChromeConfig.colors,
@@ -3584,10 +3583,10 @@ function renderRedirects(appleMerchantFileEnabled) {
   const opaqueMediaProxy = [...publicMediaProxyRoutes]
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([publicPath, target]) => `${publicPath}  ${target}  200!`);
-  const configuredIcon = staticChromeConfig.iconUrl;
+  const configuredIcon = staticSiteIconHref || staticChromeConfig.iconUrl;
   // Crawlers request these root paths directly, bypassing the page's <link> tags.
   const siteIconProxy = configuredIcon && !/\s/.test(configuredIcon)
-    ? ["/favicon.ico", "/apple-touch-icon.png", "/icons/app/apple-touch-icon.png"].map((path) => `${path}  ${configuredIcon}  200!`)
+    ? ["/favicon.ico", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/icons/app/apple-touch-icon.png", "/icons/app/icon.svg", "/icons/app/icon-192.png", "/icons/app/icon-512.png", "/icons/app/maskable-512.png"].map((path) => `${path}  ${configuredIcon}  200!`)
     : [];
   return composeNetlifyRedirects(staticGenerationConfig.netlifyRedirects, [
     "/login  /auth  301",
@@ -3701,8 +3700,10 @@ try {
 }
 
 let staticChromeConfig = DEFAULT_STATIC_CHROME;
+let staticSiteIconHref = "";
 try {
   staticChromeConfig = await discoverStaticChrome();
+  staticSiteIconHref = await selfHostSiteIcon(staticChromeConfig.iconUrl, outputDirectory);
 } catch (error) {
   if (artifactConfig.delivery === "static-first" && isBackendTimeoutError(error)) {
     throw error;
@@ -3904,7 +3905,10 @@ await runWithConcurrency(routes, 6, async (route) => {
   await writeFile(resolve(routeDirectory, "index.html"), await renderRoute(route));
 });
 
-await writeFile(resolve(outputDirectory, "app-shell.html"), template);
+await writeFile(
+  resolve(outputDirectory, "app-shell.html"),
+  replaceSiteIconLinks(template, staticSiteIconHref || staticChromeConfig.iconUrl, escapeAttribute),
+);
 await writeNotFoundPages();
 
 await writeFile(

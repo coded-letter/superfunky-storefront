@@ -261,7 +261,7 @@ function StorefrontChromeShell({
 
   useEffect(() => {
     const iconUrl = storefrontConfig?.branding.iconUrl;
-    if (!iconUrl) return;
+    if (!iconUrl || document.querySelector("link[data-site-icon]")) return;
     let icons = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]'));
     const createdIcon = icons.length === 0;
     if (createdIcon) {
