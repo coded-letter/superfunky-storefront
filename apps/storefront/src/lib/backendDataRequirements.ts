@@ -71,7 +71,7 @@ export function resolveBackendDataRequirements(
   );
   const hasProductCollection = markers.some(({ name, type }) => {
     if (type === "product" || type === "brand") return true;
-    if (["reviews", "testimonials", "product_archive", "funkycommerce_shop"].includes(name)) return true;
+    if (["reviews", "testimonials", "product-tags", "product_tags", "product_archive", "funkycommerce_shop", "funkycommerce_cart", "woocommerce_cart", "funkycommerce_wishlist"].includes(name)) return true;
     if (["categories", "slider", "carousel", "grid"].includes(name)) {
       return !["campaign", "cinematic", "post", "community-article"].includes(type);
     }

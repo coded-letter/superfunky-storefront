@@ -8,10 +8,9 @@ import {
 
 /** Client-side freshness layer for the generated Vite storefront.
  *
- * Production builds discover public CMS URLs and emit static HTML entry points. The
- * WordPress build webhook integration triggers those builds on debounced content changes
- * and on the configured periodic schedule. This stale-while-revalidate cache complements
- * that build-time layer for frequently changing commerce and community data:
+ * Production builds discover public CMS URLs and emit static HTML entry points.
+ * This stale-while-revalidate cache complements that build-time layer for frequently
+ * changing commerce and community data:
  *
  *  1. Render instantly from the last-known-good response cached in `localStorage`.
  *  2. Kick off a background refetch immediately; swap in the fresh data when it
@@ -27,8 +26,7 @@ export type IncrementalDataState<T> = {
   isLoading: boolean;
   /** `true` while a background refetch is in flight after a stale cache hit. */
   isRevalidating: boolean;
-  /** Set only when there is truly no data to show (no cache, and the network fetch
-   * failed) — with a warm cache, fetch failures are swallowed and this stays `null`. */
+  /** Refresh failures are exposed with cached data when immediate refresh is requested. */
   error: Error | null;
 };
 
@@ -58,7 +56,7 @@ const hydrationCachePrefixes = [
   "post:/",
   "post-category-archive:",
   "post-tag-archive:",
-  "product:/",
+  "product:",
   "product-category:v2:",
   "product-tag:v2:",
   "product-brand:v2:",
@@ -141,6 +139,16 @@ function writeArtifactMetadata(storageKey: string, metadata: ArtifactSeedMetadat
   }
 }
 
+function clearArtifactMetadata(storageKey: string): void {
+  artifactMetadata.delete(storageKey);
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(metadataKeyFor(storageKey));
+  } catch {
+    // In-memory metadata has still been cleared for this session.
+  }
+}
+
 function readCache<T>(storageKey: string): T | null {
   return (memoryCache.get(storageKey) as T | undefined) ?? readPersistedCache<T>(storageKey);
 }
@@ -153,8 +161,9 @@ function artifactRevisionEndpoint(): string | null {
 }
 
 function isTrustedSeed(metadata: ArtifactSeedMetadata | null): boolean {
-  if (!metadata || Date.parse(metadata.expiresAt) <= Date.now()) return false;
-  return true;
+  if (!metadata) return false;
+  const expiresAt = Date.parse(metadata.expiresAt);
+  return Number.isFinite(expiresAt) && expiresAt > Date.now();
 }
 
 export function preloadIncrementalData<T>(cacheKey: string, fetcher: () => Promise<T>): Promise<T> {
@@ -167,14 +176,15 @@ export function preloadIncrementalData<T>(cacheKey: string, fetcher: () => Promi
       const privateResponse = Boolean(
         fresh && typeof fresh === "object" && (fresh as { cachePrivate?: boolean }).cachePrivate,
       );
-      if (!privateResponse) {
+      if (!privateResponse && inFlightRequests.get(storageKey) === request) {
+        clearArtifactMetadata(storageKey);
         memoryCache.set(storageKey, fresh);
         writePersistedCache(storageKey, fresh);
       }
       return fresh;
     })
     .finally(() => {
-      inFlightRequests.delete(storageKey);
+      if (inFlightRequests.get(storageKey) === request) inFlightRequests.delete(storageKey);
     });
   inFlightRequests.set(storageKey, request);
   return request;
@@ -182,6 +192,7 @@ export function preloadIncrementalData<T>(cacheKey: string, fetcher: () => Promi
 
 export function seedIncrementalData<T>(cacheKey: string, value: T): void {
   const storageKey = storageKeyFor(cacheKey);
+  clearArtifactMetadata(storageKey);
   memoryCache.set(storageKey, value);
 }
 
@@ -192,6 +203,9 @@ export function invalidateIncrementalDataPrefix(cacheKeyPrefix: string): void {
   }
   for (const key of artifactMetadata.keys()) {
     if (key.startsWith(storagePrefix)) artifactMetadata.delete(key);
+  }
+  for (const key of inFlightRequests.keys()) {
+    if (key.startsWith(storagePrefix)) inFlightRequests.delete(key);
   }
   if (typeof window === "undefined") return;
   try {
@@ -241,10 +255,10 @@ type KeyedIncrementalDataState<T> = IncrementalDataState<T> & {
   storageKey: string;
 };
 
-function initialState<T>(storageKey: string): KeyedIncrementalDataState<T> {
+function initialState<T>(storageKey: string, refreshSeedImmediately = false): KeyedIncrementalDataState<T> {
   const data = readCache<T>(storageKey);
   const metadata = data === null ? null : readArtifactMetadata(storageKey);
-  const trustedAndCurrent = isTrustedSeed(metadata);
+  const trustedAndCurrent = isTrustedSeed(metadata) && !refreshSeedImmediately;
   return {
     storageKey,
     data,
@@ -281,9 +295,10 @@ async function latestContentRevision() {
 }
 
 async function shouldRefreshArtifactSeed(storageKey: string, metadata: ArtifactSeedMetadata): Promise<boolean> {
+  if (!isTrustedSeed(metadata) || readArtifactMetadata(storageKey) !== metadata) return true;
   if (metadata.contentRevision <= 0) return false;
-  if (Date.parse(metadata.expiresAt) <= Date.now()) return true;
   const latest = await latestContentRevision();
+  if (readArtifactMetadata(storageKey) !== metadata) return true;
   if (!latest || latest.revision <= metadata.contentRevision) return false;
 
   const exactlyNextRevision = latest.revision === metadata.contentRevision + 1;
@@ -325,12 +340,14 @@ export function useIncrementalData<T>(
   cacheKey: string,
   fetcher: () => Promise<T>,
   enabled = true,
+  options?: { refreshSeedImmediately?: boolean },
 ): IncrementalDataState<T> {
+  const refreshSeedImmediately = options?.refreshSeedImmediately === true;
   const storageKey = storageKeyFor(cacheKey);
-  const [state, setState] = useState<KeyedIncrementalDataState<T>>(() => initialState<T>(storageKey));
+  const [state, setState] = useState<KeyedIncrementalDataState<T>>(() => initialState<T>(storageKey, refreshSeedImmediately));
   const fetcherRef = useRef(fetcher);
   fetcherRef.current = fetcher;
-  const currentState = state.storageKey === storageKey ? state : initialState<T>(storageKey);
+  const currentState = state.storageKey === storageKey ? state : initialState<T>(storageKey, refreshSeedImmediately);
 
   useEffect(() => {
     let cancelled = false;
@@ -348,7 +365,7 @@ export function useIncrementalData<T>(
       };
     }
     const metadata = cached === null ? null : readArtifactMetadata(storageKey);
-    const trustedAndCurrent = isTrustedSeed(metadata);
+    const trustedAndCurrent = isTrustedSeed(metadata) && !refreshSeedImmediately;
     setState({
       storageKey,
       data: cached,
@@ -358,9 +375,15 @@ export function useIncrementalData<T>(
     });
 
     const refresh = async () => {
-      if (cached !== null && metadata) {
+      if (cached !== null && metadata && !refreshSeedImmediately) {
         await waitForStorefrontIdle();
-        if (!(await shouldRefreshArtifactSeed(storageKey, metadata))) return cached;
+        if (cancelled) return cached;
+        try {
+          if (!(await shouldRefreshArtifactSeed(storageKey, metadata))) return cached;
+        } catch (error) {
+          console.warn("Artifact revision check failed; refreshing live data.", error);
+        }
+        if (cancelled) return cached;
       }
       return preloadIncrementalData(cacheKey, fetcherRef.current);
     };
@@ -383,7 +406,7 @@ export function useIncrementalData<T>(
           data: cached,
           isLoading: false,
           isRevalidating: false,
-          error: cached === null ? err : null,
+          error: cached === null || refreshSeedImmediately ? err : null,
         });
       });
 
@@ -393,7 +416,7 @@ export function useIncrementalData<T>(
     // Re-runs only when the query identity changes — `fetcherRef` keeps the latest
     // closure available without retriggering the effect on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cacheKey, enabled, storageKey]);
+  }, [cacheKey, enabled, refreshSeedImmediately, storageKey]);
 
   return {
     data: currentState.data,

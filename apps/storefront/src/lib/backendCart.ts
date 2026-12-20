@@ -12,7 +12,7 @@
 
 import { useEffect, useRef } from "react";
 import { mergeCartLineItemsByMaxQuantity, normalizeDisplayLabel, useCart, type CartLineItem } from "@funky/ui";
-import { planCartReconciliation, type ResolvedCartLine } from "./cartReconciliation";
+import { cartReconciliationHasChanges, planCartReconciliation, type ResolvedCartLine } from "./cartReconciliation";
 import { graphqlRequest, isBackendConfigured } from "@funky/sdk";
 import {
   addToCart,
@@ -171,15 +171,17 @@ async function performCartSync(
    latestCart = removed.data;
   }
 
-  if (verifyForCheckout || plan.remove.length > 0 || plan.update.length > 0 || plan.add.length > 0) {
+  if (cartReconciliationHasChanges(plan)) {
    const verifiedCart = await getCart();
    if (!verifiedCart.ok) return { ok: false, error: verifiedCart.error };
    latestCart = verifiedCart.data;
-   if (desiredCart.length > 0 && (verifiedCart.data.items?.length ?? 0) === 0) {
+  }
+  if (verifyForCheckout || cartReconciliationHasChanges(plan)) {
+   if (desiredCart.length > 0 && (latestCart.items?.length ?? 0) === 0) {
      return { ok: false, error: "empty-cart-after-sync" };
    }
-   const remainingPlan = planCartReconciliation(verifiedCart.data, resolvedLines);
-   if (remainingPlan.remove.length > 0 || remainingPlan.update.length > 0 || remainingPlan.add.length > 0) {
+   const remainingPlan = planCartReconciliation(latestCart, resolvedLines);
+   if (cartReconciliationHasChanges(remainingPlan)) {
      return { ok: false, error: "cart-mismatch-after-sync" };
    }
   }

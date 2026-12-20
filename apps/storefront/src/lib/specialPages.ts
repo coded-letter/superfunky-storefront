@@ -33,8 +33,8 @@ export async function resolveLocalizedSpecialPage(
       (candidate) => candidate.languageCode === normalizedLanguage,
     );
     if (translation) {
-      const translated = await getPageByUri(translation.uri);
-      if (translated) return translated;
+      const translated = await lookupExact(translation.uri);
+      if (translated?.languageCode === normalizedLanguage) return translated;
     }
   }
 

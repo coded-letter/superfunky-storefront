@@ -1,16 +1,19 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { normalizeLanguagePath, PaginableProductGrid, Seo, useLanguage, useLayoutPreferences, useT } from "@funky/ui";
 import { Breadcrumbs, seoBreadcrumbsToItems } from "../components/Breadcrumbs";
 import { ContentLoadingState } from "../components/ContentLoadingState";
+import { ArtifactCommercePreview } from "../components/ArtifactCommercePreview";
+import { NotFoundContent } from "../components/NotFoundContent";
 import { HeroMock } from "../components/HeroMock";
 import { useIncrementalData } from "@funky/sdk/react";
 import { useStorefrontPath } from "../lib/storefrontPaths";
 import {
-  getProductArchive,
   type CmsProductArchive,
   type CommerceTaxonomy,
 } from "../lib/commerce";
+import { getWarmedProductArchive } from "../lib/artifactCommerceWarmup";
+import { readInitialArtifactCommercePreview } from "../lib/artifactCommercePreview";
 import {
   resolveTaxonomyArchiveIdentifier,
 } from "../lib/taxonomyRoutes";
@@ -19,14 +22,27 @@ import { useCanonicalContentLanguage } from "../lib/useCanonicalContentLanguage"
 
 export function ProductTaxonomyArchivePage({ taxonomy }: { taxonomy: CommerceTaxonomy }) {
   const t = useT();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const { slug } = useParams();
   const { languageCode, languageBackendCode, configuredLanguageCodes } = useLanguage();
+  const [initialPreview] = useState(() => ({
+    pathname,
+    search,
+    languageCode,
+    taxonomy,
+    preview: readInitialArtifactCommercePreview(pathname, languageCode, { kind: "taxonomy", taxonomy }),
+  }));
+  const artifactPreview = initialPreview.pathname === pathname
+    && initialPreview.search === search
+    && initialPreview.languageCode === languageCode
+    && initialPreview.taxonomy === taxonomy
+    ? initialPreview.preview
+    : null;
   const lastResolvedArchive = useRef<CmsProductArchive | null>(null);
   const currentIdentifier = resolveTaxonomyArchiveIdentifier(pathname, slug);
   const { data: archive, isLoading, isRevalidating, error } = useIncrementalData(
     `product-${taxonomy}:v3:${currentIdentifier.idType}:${currentIdentifier.identifier}:${languageCode}`,
-    () => getProductArchive(
+    () => getWarmedProductArchive(
       taxonomy,
       currentIdentifier.identifier,
       currentIdentifier.idType,
@@ -34,6 +50,8 @@ export function ProductTaxonomyArchivePage({ taxonomy }: { taxonomy: CommerceTax
       languageBackendCode,
       configuredLanguageCodes,
     ),
+    true,
+    { refreshSeedImmediately: true },
   );
   if (archive) lastResolvedArchive.current = archive;
 
@@ -46,21 +64,23 @@ export function ProductTaxonomyArchivePage({ taxonomy }: { taxonomy: CommerceTax
     archive?.uri || lastResolvedArchive.current?.uri,
   );
 
+  if (!archive && (isLoading || error) && artifactPreview) {
+    return <ArtifactCommercePreview preview={artifactPreview} error={error} loadingLabel={t("loading.product_archive")} />;
+  }
   if (isLoading) return <ContentLoadingState label={t("loading.product_archive")} />;
-  if (error) return <ArchiveStatus title={t("error.archive_unavailable")} message={t("archive.collection_unavailable")} />;
+  if (error && !archive) return <ArchiveStatus title={t("error.archive_unavailable")} message={t("archive.collection_unavailable")} />;
   if (!archive) {
-    return (
-      <ArchiveStatus
-        title={t("archive.product_not_found", { taxonomy: t(`archive.taxonomy.${taxonomy}`) })}
-        message={t(`archive.no_products_${taxonomy}`)}
-      />
-    );
+    return <NotFoundContent />;
   }
 
-  return <ProductTaxonomyArchive archive={archive} />;
+  return <ProductTaxonomyArchive archive={archive} liveReady={!isRevalidating && !error} refreshError={error} />;
 }
 
-function ProductTaxonomyArchive({ archive }: { archive: CmsProductArchive }) {
+function ProductTaxonomyArchive({ archive, liveReady, refreshError }: {
+  archive: CmsProductArchive;
+  liveReady: boolean;
+  refreshError: Error | null;
+}) {
   const t = useT();
   const { configuredLanguageCodes, languageCode } = useLanguage();
   const {
@@ -163,7 +183,23 @@ function ProductTaxonomyArchive({ archive }: { archive: CmsProductArchive }) {
         </nav>
       ) : null}
 
-      {archive.products.length ? (
+      {!liveReady ? (
+        <section className="grid gap-4">
+          <p role="status" className="m-0 text-sm text-zinc-500 dark:text-zinc-400">
+            {refreshError ? `${t("error.archive_unavailable")}: ${refreshError.message}` : t("loading.product_archive")}
+          </p>
+          <ul className="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
+            {archive.products.map((product) => (
+              <li key={product.id}>
+                <Link to={product.href || product.uri} className="grid gap-2 text-inherit no-underline">
+                  {product.imageUrl ? <img src={product.imageUrl} alt="" loading="lazy" className="aspect-square w-full rounded-2xl object-contain" /> : null}
+                  <span className="font-semibold">{product.name}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : archive.products.length ? (
         <PaginableProductGrid
           title={title}
           products={archive.products}

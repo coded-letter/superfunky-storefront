@@ -1,8 +1,9 @@
 import { useEffect, useRef, type RefObject } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { PaginablePostGrid, Seo, useLanguage, useLayoutPreferences, useT } from "@funky/ui";
 import { Breadcrumbs, type BreadcrumbItem } from "../components/Breadcrumbs";
 import { ContentLoadingState } from "../components/ContentLoadingState";
+import { NotFoundContent } from "../components/NotFoundContent";
 import { HeroMock } from "../components/HeroMock";
 import { useIncrementalData } from "@funky/sdk/react";
 import { mountCmsBehaviors } from "../lib/cmsBehaviors";
@@ -17,13 +18,11 @@ import {
 import { ArchiveDescriptionSection } from "./shared";
 import { useCanonicalContentLanguage } from "../lib/useCanonicalContentLanguage";
 import { resolveConfiguredContentLanguage } from "../lib/contentLanguageFallback";
+import { postTaxonomyArchiveCacheKey, resolvePostTaxonomyArchiveIdentifier } from "../lib/taxonomyRoutes";
 
 export function PostTaxonomyArchivePage({ taxonomy }: { taxonomy: PostTaxonomy }) {
   const { pathname } = useLocation();
-  const { slug = "" } = useParams();
-  const legacyPrefix = taxonomy === "category" ? "/blog/category/" : "/blog/tag/";
-  const idType: TaxonomyIdentifierType = pathname.startsWith(legacyPrefix) ? "SLUG" : "URI";
-  const identifier = idType === "SLUG" ? slug : normalizeUri(pathname);
+  const { idType, identifier } = resolvePostTaxonomyArchiveIdentifier(pathname, taxonomy);
 
   return (
     <PostTaxonomyArchiveLoader
@@ -53,7 +52,7 @@ function PostTaxonomyArchiveLoader({
   const { showCodeControls } = useLayoutPreferences();
   const lastResolvedArchive = useRef<CmsPostArchive | null>(null);
   const { data: archive, isLoading, isRevalidating, error } = useIncrementalData(
-    `post-${taxonomy}-archive:${idType}:${identifier}:${languageCode}`,
+    postTaxonomyArchiveCacheKey(taxonomy, { idType, identifier }, languageCode),
     () => getPostTaxonomyArchive(taxonomy, identifier, idType, languageCode),
   );
   if (archive) lastResolvedArchive.current = archive;
@@ -89,7 +88,7 @@ function PostTaxonomyArchiveLoader({
     return <ArchiveStatus title={t("archive.post_taxonomy_unavailable", { taxonomy: t(`archive.taxonomy.${taxonomy}`) })} message={t("archive.collection_unavailable")} />;
   }
   if (!archive) {
-    return <ArchiveStatus title={t("archive.post_taxonomy_not_found", { taxonomy: t(`archive.taxonomy.${taxonomy}`) })} message={t("archive.collection_not_found")} />;
+    return <NotFoundContent />;
   }
 
   return <PostTaxonomyArchive archive={archive} descriptionRef={descriptionRef} />;
@@ -239,11 +238,6 @@ function ArchiveStatus({ title, message }: { title: string; message: string }) {
       </Link>
     </section>
   );
-}
-
-function normalizeUri(pathname: string): string {
-  const withLeadingSlash = pathname.startsWith("/") ? pathname : `/${pathname}`;
-  return withLeadingSlash.endsWith("/") ? withLeadingSlash : `${withLeadingSlash}/`;
 }
 
 function toInternalPath(url: string): string {

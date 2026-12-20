@@ -22,6 +22,16 @@ const postTemplate = readFileSync(
   new URL("../pages/CommunityPostMockupPage.tsx", import.meta.url),
   "utf8",
 );
+const shortcodeLibrary = readFileSync(
+  new URL("../pages/ShortcodeLibraryMockupPage.tsx", import.meta.url),
+  "utf8",
+);
+
+test("community masonry feed and shortcode preview use matching responsive columns", () => {
+  const responsiveColumns = /sm:columns-2 gap-4 md:columns-3 lg:columns-4/;
+  assert.match(feed, /layout === "masonry"[\s\S]*?return "sm:columns-2 gap-4 md:columns-3 lg:columns-4"/);
+  assert.match(shortcodeLibrary, responsiveColumns);
+});
 
 test("community grid cards cover their locked aspect while compact thumbnails remain contained", () => {
   assert.match(card, /fit="contain-right"[\s\S]*lockAspect/);

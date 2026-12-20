@@ -6,8 +6,10 @@ import { replaceSiteIconLinks, renderSiteIconLinks, selfHostSiteIcon } from "./s
 import { runWithConcurrency } from "./concurrency.mjs";
 import {
   NOT_FOUND_ASSET_RULES,
+  cmsNotFoundRouteRules,
   homepageAliasRules,
   renderFallbackNotFoundHtml,
+  renderNotFoundSeoHead,
   selectCmsNotFoundRoute,
 } from "./static-404.mjs";
 import { brandPaletteCssVariables } from "../../../packages/ui/src/state/brandPalettes.mjs";
@@ -18,7 +20,7 @@ import {
   sanitizeWordPressStylesheetUrls,
   WORDPRESS_BLOCK_COMPATIBILITY_CSS,
 } from "../src/lib/pageStyles.ts";
-import { escapeInlineCss, splitCustomCss } from "../src/lib/customCssLayers.mjs";
+import { splitCustomCss } from "../src/lib/customCssLayers.mjs";
 import { staticStyleSourceHash } from "../src/lib/staticStyleContract.mjs";
 import { withStorefrontEditorPolicy } from "./security-policy.mjs";
 import { normalizeStaticShortcodes } from "../src/lib/staticShortcodeMarkup.mjs";
@@ -31,6 +33,7 @@ import { sanitizeCmsHtml, sanitizeCmsStyleAttribute } from "../src/lib/cmsBehavi
 import { storefrontProxiedMediaUrl } from "../src/lib/storefrontMediaAssets.ts";
 import { mediaDocumentProxyRule, rewriteStaticProxiedMediaUrls } from "./media-document-proxy.mjs";
 import { mapMenuItems } from "../src/lib/menuMapping.ts";
+import { canonicalLanguageRootPath } from "../../../packages/ui/src/locale/urlPaths.ts";
 import {
   getMegaMenuConfiguration,
   isMenuInitiallyExpanded,
@@ -50,7 +53,8 @@ import { sitemapUrl } from "./sitemap-url.mjs";
 import { renderStaticSeedContent } from "./static-seed-content.mjs";
 import { buildStaticStructuredData } from "./static-structured-data.mjs";
 import { backendPostUriFromStorefrontPath } from "../src/lib/postRoutePaths.mjs";
-import { resolveTaxonomyArchiveIdentifier } from "../src/lib/taxonomyRoutes.ts";
+import { productRouteIdentifier } from "../src/lib/productRoutes.ts";
+import { postTaxonomyArchiveCacheKey, resolvePostTaxonomyArchiveIdentifier, resolveTaxonomyArchiveIdentifier } from "../src/lib/taxonomyRoutes.ts";
 import {
   hasOnlyMissingField,
   hasOnlyMissingRootField,
@@ -1900,7 +1904,7 @@ async function discoverCommunityRoutes() {
   return discovered;
 }
 
-async function renderRoute(route) {
+async function renderRoute(route, { notFoundDocument = false } = {}) {
   const routeChromeConfig = staticChromeConfigurationForRoute(route);
   const completeCmsSnapshot = route.type === "Page" && route.cmsContent
     ? await optimizeStaticCmsHtml(route.cmsContent, { placeholders: true })
@@ -1933,7 +1937,9 @@ async function renderRoute(route) {
   const heroPreload = heroImage
     ? `\n    <link rel="preload" as="image" href="${escapeAttribute(optimizedHeroImage)}"${heroImageSrcSet} fetchpriority="high" />`
     : "";
-  const seoHead = renderSeoHead(route, routeChromeConfig.storeName, routeChromeConfig.headerControls?.baseCurrency);
+  const seoHead = notFoundDocument
+    ? renderNotFoundSeoHead(routeChromeConfig.storeName)
+    : renderSeoHead(route, routeChromeConfig.storeName, routeChromeConfig.headerControls?.baseCurrency);
   const staticTheme = renderStaticThemeVariables(
     routeChromeConfig.colors,
     routeChromeConfig.brandPalette,
@@ -1942,9 +1948,9 @@ async function renderRoute(route) {
     routeChromeConfig.themeRadiusPx,
   );
   const allHydrationAssetUrls = [
+    ...staticPageHydrationUrlsForRoute(route),
     ...staticHydrationUrlsForRoute(route, routeSnapshot),
     staticRouteRegistryAsset,
-    ...staticPageHydrationUrlsForRoute(route),
   ].filter(Boolean);
   const { inlineSeeds, remainingUrls: hydrationAssetUrls } = splitInlineHydrationSeeds(
     allHydrationAssetUrls,
@@ -1973,9 +1979,6 @@ async function renderRoute(route) {
       `\n    ${seoHead}${heroPreload}${earlyPreloadHints ? `\n    ${earlyPreloadHints}` : ""}`,
     );
   const staticHead = [
-    staticStyleAsset?.criticalCss?.trim()
-      ? `<style data-wordpress-critical-style="${escapeAttribute(staticStyleAsset.sourceHash)}">${escapeInlineCss(staticStyleAsset.criticalCss)}</style>`
-      : "",
     staticStyleAsset
       ? `<link rel="stylesheet" href="${escapeAttribute(staticStyleAsset.href)}" data-wordpress-static-style-source="${escapeAttribute(staticStyleAsset.sourceHash)}" />`
       : "",
@@ -2633,7 +2636,7 @@ function staticHeaderSvg(iconName, fallback) {
 
 function staticNavigationItems(items) {
   if (!Array.isArray(items)) return [];
-  return mapMenuItems(items, (value) => safeStaticHref(value)).slice(0, 12);
+  return mapMenuItems(items, (value) => canonicalLanguageRootPath(safeStaticHref(value), configuredLanguageCodes)).slice(0, 12);
 }
 
 function staticHeaderMenu(menus, languageCode) {
@@ -2651,7 +2654,7 @@ function staticHeaderMenu(menus, languageCode) {
 
 function staticFooterItems(items) {
   if (!Array.isArray(items)) return [];
-  return mapMenuItems(items, (value) => safeStaticHref(value)).slice(0, 8);
+  return mapMenuItems(items, (value) => canonicalLanguageRootPath(safeStaticHref(value), configuredLanguageCodes)).slice(0, 8);
 }
 
 function staticFooterMenu(menus, languageCode) {
@@ -2997,8 +3000,8 @@ async function buildStaticPageHydrationAssets(routes, generatedAt) {
 
 async function buildStaticContentHydrationAssets(routes, languages, generatedAt) {
   if (!graphqlEndpoint) return new Map();
-  // Static HTML content is always built; hydration assets are only written for static-first delivery.
-  const writeHydrationAssets = artifactConfig.delivery === "static-first";
+  // Public product, post and taxonomy routes can use seeds in either delivery mode.
+  const writeHydrationAssets = (route) => route.type !== "User" || artifactConfig.delivery === "static-first";
   if (typeof globalThis.DOMParser === "undefined") {
     const { JSDOM } = await import("jsdom");
     globalThis.DOMParser = new JSDOM("").window.DOMParser;
@@ -3047,8 +3050,9 @@ async function buildStaticContentHydrationAssets(routes, languages, generatedAt)
     let seeded = false;
     try {
       if (productTypes.has(route.type)) {
-        cacheKey = `product:${routeUri}`;
-        value = await getProductByUriOrSlug(routeUri, languageCode);
+        const identifier = productRouteIdentifier(route.path);
+        cacheKey = `product:${identifier}`;
+        value = await getProductByUriOrSlug(identifier, languageCode);
       } else if (route.type === "Post") {
         const postUri = backendPostUriFromStorefrontPath(route.path);
         cacheKey = `post:${postUri}`;
@@ -3067,8 +3071,9 @@ async function buildStaticContentHydrationAssets(routes, languages, generatedAt)
         );
       } else if (postTaxonomies.has(route.type)) {
         const taxonomy = postTaxonomies.get(route.type);
-        cacheKey = `post-${taxonomy}-archive:URI:${routeUri}:${languageCode}`;
-        value = await getPostTaxonomyArchive(taxonomy, routeUri, "URI", languageCode);
+        const identifier = resolvePostTaxonomyArchiveIdentifier(route.path, taxonomy);
+        cacheKey = postTaxonomyArchiveCacheKey(taxonomy, identifier, languageCode);
+        value = await getPostTaxonomyArchive(taxonomy, identifier.identifier, identifier.idType, languageCode);
       } else if (route.type === "User") {
         const slug = route.path.split("/").filter(Boolean).at(-1) || "";
         cacheKey = `author:v3:${slug}:${languageCode}:${backendLanguageCode}:${configuredLanguageCodes.join(",")}`;
@@ -3081,7 +3086,7 @@ async function buildStaticContentHydrationAssets(routes, languages, generatedAt)
       if (cacheKey && value) {
         route.structuredSource = value;
         if (route.type !== "Post") route.staticContent = renderStaticSeedContent(route.type, value);
-        if (writeHydrationAssets) {
+        if (writeHydrationAssets(route)) {
           const routeHash = createHash("sha256").update(`${route.type}:${route.path}`).digest("hex").slice(0, 12);
           const asset = await writeStaticHydrationAsset(
             `route-${languageCode}-${routeHash}`,
@@ -3089,7 +3094,11 @@ async function buildStaticContentHydrationAssets(routes, languages, generatedAt)
               cacheKey,
               value,
               dependencies: [`route:${route.path}`, `translation:${languageCode}`],
-            }],
+            }, ...((postTaxonomies.has(route.type) || productTaxonomies.has(route.type) || productTypes.has(route.type)) ? [{
+              cacheKey: `content-node:v3:${routeUri}`,
+              value: { type: productTypes.has(route.type) ? "Product" : route.type },
+              dependencies: [`route:${route.path}`, `translation:${languageCode}`],
+            }] : [])],
             generatedAt,
           );
           if (asset) assets.set(route.path, asset);
@@ -3110,7 +3119,7 @@ async function buildStaticContentHydrationAssets(routes, languages, generatedAt)
     // A route-specific backend failure must not make the deploy appear stuck:
     // runtime hydration remains available for that route, so only throttle
     // requests after a successful seed.
-    if (seeded && writeHydrationAssets) {
+    if (seeded && writeHydrationAssets(route)) {
       await new Promise((resolveDelay) => setTimeout(resolveDelay, STATIC_CONTENT_REQUEST_COOLDOWN_MS));
     }
   };
@@ -3548,7 +3557,7 @@ async function writeNotFoundPages() {
   });
   for (const language of languages) {
     const cmsRoute = selectCmsNotFoundRoute(routes, language, defaultLanguage);
-    const html = cmsRoute ? await renderRoute(cmsRoute) : fallbackHtml;
+    const html = cmsRoute ? await renderRoute(cmsRoute, { notFoundDocument: true }) : fallbackHtml;
     const isDefault = language === defaultLanguage;
     const target = isDefault ? "404.html" : `${language}/404.html`;
     if (!isDefault && !cmsRoute) continue;
@@ -3594,6 +3603,7 @@ function renderRedirects(appleMerchantFileEnabled) {
     "/product.feed.xml  /product-feed.xml  301",
     ...redirectRules,
     ...cmsRouteRedirects,
+    ...cmsNotFoundRouteRules(routes, configuredLanguageCodes, defaultLanguage),
     ...sitemapFallback,
     ...appleMerchantFallback,
     ...ardFallback,
@@ -3852,6 +3862,11 @@ try {
   staticRouteRegistryAsset = await writeStaticRouteRegistryAsset(staticRouteRegistryEntries, generatedAt);
   staticPageHydrationAssets = await buildStaticPageHydrationAssets(routes, generatedAt);
   staticContentHydrationAssets = await buildStaticContentHydrationAssets(routes, hydrationLanguages, generatedAt);
+  const postHydrationAssets = Object.fromEntries(
+    routes.filter((route) => route.type === "Post" && staticContentHydrationAssets.has(route.path))
+      .map((route) => [route.path === "/" ? "/" : route.path.replace(/\/+$/, ""), staticContentHydrationAssets.get(route.path)]),
+  );
+  await writeFile(resolve(outputDirectory, "assets/storefront-post-hydration.json"), JSON.stringify(postHydrationAssets));
 } catch (error) {
   console.warn(
     `[hydration] Static data assets unavailable; runtime loading remains enabled: ${error instanceof Error ? error.message : String(error)}`,

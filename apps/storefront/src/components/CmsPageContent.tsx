@@ -33,6 +33,8 @@ import { useStorefrontPath } from "../lib/storefrontPaths";
 type CmsPageContentProps = {
   className?: string;
   fallback?: ReactNode;
+  notFoundFallback?: ReactNode;
+  showFallbackWhileLoading?: boolean;
   emptyFallback?: ReactNode;
   loadPage?: () => Promise<CmsPage | null>;
   pageCacheKey?: string;
@@ -114,6 +116,8 @@ function ProtectedPageGate({
 export function CmsPageContent({
   className = "",
   fallback,
+  notFoundFallback,
+  showFallbackWhileLoading = false,
   emptyFallback,
   loadPage,
   pageCacheKey,
@@ -204,6 +208,7 @@ export function CmsPageContent({
   }
 
   if (isLoading) {
+    if (showFallbackWhileLoading && fallback !== undefined) return fallback;
     return <ContentLoadingState label={t("loading.page")} />;
   }
 
@@ -222,6 +227,7 @@ export function CmsPageContent({
   }
 
   if (!page) {
+    if (notFoundFallback !== undefined) return notFoundFallback;
     if (fallback !== undefined) return fallback;
     return <PageStatus title="Page not found" message="This page is unavailable." />;
   }

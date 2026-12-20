@@ -45,6 +45,18 @@ export function warmStorefrontDocument(to: string): Promise<void> {
     if (!response.ok) return;
     const html = await response.text();
     const parsed = new DOMParser().parseFromString(html, "text/html");
+    const inlinePayloads = parsed.querySelector<HTMLScriptElement>(
+      '#storefront-static-hydration-seeds[type="application/json"]',
+    )?.textContent;
+    if (inlinePayloads) {
+      try {
+        const seeds: unknown = JSON.parse(inlinePayloads);
+        if (!Array.isArray(seeds)) throw new Error("Expected an array of hydration seeds");
+        seeds.forEach(queueStorefrontHydration);
+      } catch (error) {
+        console.warn("Target-route inline hydration seeds could not be parsed.", error);
+      }
+    }
     if (artifactRouteHydrationEnabled) {
       const routePayload = parsed.querySelector<HTMLScriptElement>(
         "#storefront-route-payload",

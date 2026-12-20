@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Bookmark, Heart, Star } from "lucide-react";
 import {
   calculateDiscountPercent,
@@ -20,14 +20,19 @@ import {
 } from "@funky/ui";
 import { Breadcrumbs } from "../components/Breadcrumbs";
 import { ContentLoadingState } from "../components/ContentLoadingState";
+import { ArtifactCommercePreview } from "../components/ArtifactCommercePreview";
+import { NotFoundContent } from "../components/NotFoundContent";
 import { GuestStarRating } from "../components/GuestStarRating";
 import { ProductInquiryForm } from "../components/ProductInquiryForm";
 import { renderCmsContent } from "../components/CmsPageContent";
 import { WORDPRESS_SHORTCODE_RENDERERS } from "../components/wordpressShortcodes";
 import { APPLICATION_SHORTCODE_RENDERERS } from "../components/applicationShortcodeRenderers";
 import { useIncrementalData } from "@funky/sdk/react";
-import { getProductByUriOrSlug, normalizeProductDetail, resolveProductPriceMode, type CmsProductDetail } from "../lib/commerce";
+import { normalizeProductDetail, resolveProductPriceMode, type CmsProductDetail } from "../lib/commerce";
+import { getWarmedProduct } from "../lib/artifactCommerceWarmup";
+import { readInitialArtifactCommercePreview } from "../lib/artifactCommercePreview";
 import { buildProductStructuredData } from "../lib/productJsonLd.mjs";
+import { productRouteIdentifier } from "../lib/productRoutes";
 import { createReview } from "../lib/comments";
 import { useCanonicalContentLanguage } from "../lib/useCanonicalContentLanguage";
 import { mountCmsBehaviors, sanitizeCmsHtml } from "../lib/cmsBehaviors";
@@ -39,13 +44,24 @@ import type { ProductVariationCombo } from "./shared";
 
 export function ProductMockupPage() {
   const t = useT();
-  const { pathname } = useLocation();
-  const { slug } = useParams();
+  const { pathname, search } = useLocation();
   const { languageCode } = useLanguage();
-  const identifier = pathname.startsWith("/shop/") && slug ? slug : pathname;
+  const identifier = productRouteIdentifier(pathname);
+  const [initialPreview] = useState(() => ({
+    pathname,
+    search,
+    languageCode,
+    preview: readInitialArtifactCommercePreview(pathname, languageCode, { kind: "product" }),
+  }));
+  const artifactPreview = initialPreview.pathname === pathname && initialPreview.search === search
+    && initialPreview.languageCode === languageCode
+    ? initialPreview.preview
+    : null;
   const { data: product, isLoading, isRevalidating, error } = useIncrementalData(
     `product:${identifier}`,
-    () => getProductByUriOrSlug(identifier, languageCode),
+    () => getWarmedProduct(identifier, languageCode),
+    true,
+    { refreshSeedImmediately: true },
   );
   const normalizedProduct = product ? normalizeProductDetail(product) : null;
 
@@ -58,14 +74,17 @@ export function ProductMockupPage() {
     normalizedProduct?.uri,
   );
 
+  if (!normalizedProduct && (isLoading || error) && artifactPreview) {
+    return <ArtifactCommercePreview preview={artifactPreview} error={error} loadingLabel={t("product.loading")} />;
+  }
   if (isLoading) return <ContentLoadingState label={t("product.loading")} />;
-  if (error) return <ProductStatus title={t("product.unavailable")} message={error.message} />;
-  if (!normalizedProduct) return <ProductStatus title={t("product.not_found")} message={t("product.not_found_message", { identifier })} />;
+  if (error && !normalizedProduct) return <ProductStatus title={t("product.unavailable")} message={error.message} />;
+  if (!normalizedProduct) return <NotFoundContent />;
 
-  return <ProductTemplate key={normalizedProduct.id} product={normalizedProduct} />;
+  return <ProductTemplate key={normalizedProduct.id} product={normalizedProduct} liveReady={!isRevalidating && !error} refreshError={error} />;
 }
 
-function ProductTemplate({ product }: { product: CmsProductDetail }) {
+function ProductTemplate({ product, liveReady, refreshError }: { product: CmsProductDetail; liveReady: boolean; refreshError: Error | null }) {
   const t = useT();
   const contentRef = useRef<HTMLDivElement>(null);
   const shopPath = useStorefrontPath("shop", "/shop");
@@ -194,7 +213,7 @@ function ProductTemplate({ product }: { product: CmsProductDetail }) {
   };
 
   const addToCart = () => {
-    if (!canPurchase || isExternal || isGrouped) return;
+    if (!liveReady || !canPurchase || isExternal || isGrouped) return;
     const variantLabel = Object.values(selectedOptions).filter(Boolean).join(" / ") || undefined;
     addItem(
       {
@@ -240,7 +259,10 @@ function ProductTemplate({ product }: { product: CmsProductDetail }) {
         twitterTitle={product.seo.twitterTitle || undefined}
         twitterDescription={product.seo.twitterDescription || undefined}
         schema={{ pageType: product.seo.pageType || "ItemPage" }}
-        refineJsonLd={(node) => buildProductStructuredData({ base: node, product, currency: baseCurrency })}
+        refineJsonLd={(node) => {
+          const structured = buildProductStructuredData({ base: node, product, currency: baseCurrency });
+          return liveReady ? structured : { ...structured, offers: undefined };
+        }}
         breadcrumbs={product.seo.breadcrumbs}
         translations={product.translations.map((translation) => ({
           languageCode: translation.languageCode,
@@ -255,7 +277,7 @@ function ProductTemplate({ product }: { product: CmsProductDetail }) {
         summary={(
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-6">
           <div className="flex flex-wrap items-center gap-2">
-            {badgeLabel ? (
+            {liveReady && badgeLabel ? (
               <span
                 className="rounded-full bg-rose-100 px-3 py-1 text-xs font-semibold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
                 title={discountPercent !== null ? `${discountPercent}% off` : undefined}
@@ -263,9 +285,9 @@ function ProductTemplate({ product }: { product: CmsProductDetail }) {
                 {badgeLabel}
               </span>
             ) : null}
-            <span className={`text-xs font-semibold uppercase tracking-[0.16em] ${canPurchase ? "text-emerald-600" : "text-rose-500"}`}>
+            {liveReady ? <span className={`text-xs font-semibold uppercase tracking-[0.16em] ${canPurchase ? "text-emerald-600" : "text-rose-500"}`}>
               {canPurchase ? t("product.in_stock") : t("product.out_of_stock")}
-            </span>
+            </span> : null}
           </div>
 
           <div className="grid gap-3">
@@ -286,7 +308,11 @@ function ProductTemplate({ product }: { product: CmsProductDetail }) {
               initialSummary={product.card.engagementRating}
             />
             <div className="flex flex-wrap items-baseline gap-2">
-              {!isInquiry ? (
+              {!liveReady ? (
+                <p role="status" className="m-0 text-sm text-zinc-500 dark:text-zinc-400">
+                  {refreshError ? `${t("product.unavailable")}: ${refreshError.message}` : t("product.loading")}
+                </p>
+              ) : !isInquiry ? (
                 <>
                   <p className="m-0 text-2xl font-bold text-zinc-950 dark:text-zinc-50">{price || t("product.price_unavailable")}</p>
                   {discountPercent !== null && regularPrice ? (
@@ -307,7 +333,7 @@ function ProductTemplate({ product }: { product: CmsProductDetail }) {
             </div>
           ) : null}
 
-          {isCrossSellStudio ? (
+          {liveReady && isCrossSellStudio ? (
             <ProductConnections
               title={t("product.cross_sells")}
               products={product.crossSells}
@@ -315,7 +341,7 @@ function ProductTemplate({ product }: { product: CmsProductDetail }) {
             />
           ) : null}
 
-          {product.variationOptions.map((option) => (
+          {liveReady ? product.variationOptions.map((option) => (
             <fieldset key={option.label} className="grid gap-2 border-0 p-0">
               <legend className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">{option.label}</legend>
               <div className="flex flex-wrap gap-2">
@@ -353,9 +379,9 @@ function ProductTemplate({ product }: { product: CmsProductDetail }) {
                 })}
               </div>
             </fieldset>
-          ))}
+          )) : null}
 
-          {isInquiry ? (
+          {!liveReady ? null : isInquiry ? (
             <div className="grid gap-3">
               <ProductInquiryForm
                 product={{ databaseId: product.databaseId, name: product.name, uri: product.uri, sku: product.sku || undefined }}
@@ -450,7 +476,7 @@ function ProductTemplate({ product }: { product: CmsProductDetail }) {
             ) : null}
             {product.tags.length ? <MetaLinks label={t("product.meta.tags")} items={product.tags.map((item) => ({ name: item.name, uri: item.uri }))} /> : null}
           </dl>
-          {productPageLayout === "studio" && showStudioRelatedProductsUnderMeta ? (
+          {liveReady && productPageLayout === "studio" && showStudioRelatedProductsUnderMeta ? (
             <ProductConnectionsList product={product} columns={relatedProductsColumns} />
           ) : null}
           </div>
@@ -510,7 +536,7 @@ function ProductTemplate({ product }: { product: CmsProductDetail }) {
           />
         )}
         connections={
-          productPageLayout === "studio" && showStudioRelatedProductsUnderMeta
+          !liveReady || (productPageLayout === "studio" && showStudioRelatedProductsUnderMeta)
             ? null
             : (
               <ProductConnectionsList

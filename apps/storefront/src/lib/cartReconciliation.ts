@@ -14,6 +14,10 @@ export type CartReconciliationPlan = {
   add: ResolvedCartLine[];
 };
 
+export function cartReconciliationHasChanges(plan: CartReconciliationPlan): boolean {
+  return plan.remove.length > 0 || plan.update.length > 0 || plan.add.length > 0;
+}
+
 /** Plans the smallest set of Store API mutations needed to match the frontend cart
  * without replacing the cart session (which would discard coupons and shipping). */
 export function planCartReconciliation(

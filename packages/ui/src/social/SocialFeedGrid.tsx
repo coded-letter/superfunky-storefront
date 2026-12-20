@@ -280,7 +280,7 @@ const filterControlClass =
 
 function getLayoutClassName(layout: SocialFeedLayout): string {
   if (layout === "masonry") {
-    return "columns-2 gap-4 sm:columns-3 lg:columns-4";
+    return "sm:columns-2 gap-4 md:columns-3 lg:columns-4";
   }
   if (layout === "grid-3") {
     return "grid grid-cols-2 gap-4 sm:grid-cols-3";

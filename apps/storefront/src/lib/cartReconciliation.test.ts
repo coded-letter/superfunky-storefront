@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import { planCartReconciliation, type ResolvedCartLine } from "./cartReconciliation.ts";
+import { cartReconciliationHasChanges, planCartReconciliation, type ResolvedCartLine } from "./cartReconciliation.ts";
 import type { StoreApiCart, StoreApiCartItem } from "./wcStoreApi.ts";
 
 const totals: StoreApiCart["totals"] = {
@@ -64,4 +65,16 @@ test("matches a variation by its purchasable Store API id", () => {
     update: [],
     add: [],
   });
+});
+
+test("only cart mutations require a second Store API cart fetch", () => {
+  const cart: StoreApiCart = { items: [item("line", 42, 1)], totals };
+  assert.equal(cartReconciliationHasChanges(planCartReconciliation(cart, [{ productId: 42, variationId: null, quantity: 1 }])), false);
+  assert.equal(cartReconciliationHasChanges(planCartReconciliation(cart, [{ productId: 42, variationId: null, quantity: 2 }])), true);
+  assert.equal(cartReconciliationHasChanges(planCartReconciliation(cart, [])), true);
+  assert.equal(cartReconciliationHasChanges(planCartReconciliation(cart, [{ productId: 9, variationId: null, quantity: 1 }])), true);
+
+  const source = readFileSync(new URL("./backendCart.ts", import.meta.url), "utf8");
+  assert.match(source, /if \(cartReconciliationHasChanges\(plan\)\) \{\s+const verifiedCart = await getCart\(\)/);
+  assert.match(source, /if \(verifyForCheckout \|\| cartReconciliationHasChanges\(plan\)\)/);
 });

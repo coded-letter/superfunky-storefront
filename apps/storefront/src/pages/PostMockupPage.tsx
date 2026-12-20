@@ -13,6 +13,7 @@ import { Link, useLocation } from "react-router-dom";
 import { ResponsiveImage, Seo, useLanguage, useLayoutPreferences, useT } from "@funky/ui";
 import { Breadcrumbs, type BreadcrumbItem } from "../components/Breadcrumbs";
 import { ContentLoadingState } from "../components/ContentLoadingState";
+import { NotFoundContent } from "../components/NotFoundContent";
 import { GuestStarRating } from "../components/GuestStarRating";
 import { renderCmsContent } from "../components/CmsPageContent";
 import { ElevenLabsHeadlessReader } from "../components/ElevenLabsHeadlessReader";
@@ -55,15 +56,22 @@ export function PostMockupPage({ fallback }: { fallback?: ReactNode } = {}) {
   const { languageCode, configuredLanguageCodes } = useLanguage();
   const postUri = backendPostUriFromStorefrontPath(pathname);
   const contentRef = useRef<HTMLDivElement>(null);
+  const [artifactPost] = useState(() => Boolean(document.querySelector("main.storefront-artifact--post")));
   const { data: post, isLoading, isRevalidating, error } = useIncrementalData(
     `post:${postUri}`,
     () => getPostByUri(postUri),
+    true,
+    { refreshSeedImmediately: artifactPost },
   );
   const contentLanguageCode = resolveConfiguredContentLanguage(
     post?.languageCode,
     languageCode,
     configuredLanguageCodes,
   );
+
+  useEffect(() => {
+    if (error && post) console.warn("Post refresh failed; retaining the saved content.", error);
+  }, [error, post]);
 
   useCanonicalContentLanguage(
     contentLanguageCode,
@@ -90,9 +98,9 @@ export function PostMockupPage({ fallback }: { fallback?: ReactNode } = {}) {
   }, [post?.themeStyles]);
 
   if (isLoading) return <ContentLoadingState label={t("loading.post")} />;
-  if (error) return <PostStatus title={t("error.post_unavailable")} message={error.message} />;
+  if (error && !post) return <PostStatus title={t("error.post_unavailable")} message={error.message} />;
   if (!post) {
-    return fallback ?? <PostStatus title={t("post.not_found")} message={t("post.not_found_message", { uri: postUri })} />;
+    return fallback ?? <NotFoundContent />;
   }
 
   return (

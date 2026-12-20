@@ -34,12 +34,14 @@ export function NewsletterSignupPopup({
   description,
   privacyConsentLabel,
   brandName,
+  iconUrl,
 }: {
   onSubscribe?: (email: string) => Promise<void>;
   title?: string;
   description?: string;
   privacyConsentLabel?: string;
   brandName?: string;
+  iconUrl?: string;
 }) {
   const t = useT();
   const resolvedTitle = title ?? t("newsletter.default_title");
@@ -398,9 +400,12 @@ export function NewsletterSignupPopup({
           }`}
         >
           {closeButton}
-          <div className="inline-flex w-fit items-center gap-2 rounded-full border border-brand-100 bg-brand-50 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-brand-700 dark:border-brand-500/20 dark:bg-brand-500/10 dark:text-brand-300">
-            <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{t("newsletter.eyebrow")}</span>
+          <div className="flex items-center gap-2">
+            {iconUrl ? <img src={iconUrl} alt="" className="h-4 w-4 shrink-0 object-contain" /> : null}
+            <div className="inline-flex w-fit items-center gap-2 rounded-full border border-brand-100 bg-brand-50 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-brand-700 dark:border-brand-500/20 dark:bg-brand-500/10 dark:text-brand-300">
+              {!iconUrl ? <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : null}
+              <span>{t("newsletter.eyebrow")}</span>
+            </div>
           </div>
           <h3 className="mt-3 font-display text-lg font-semibold leading-tight text-zinc-900 dark:text-zinc-100">
             {resolvedTitle}
@@ -434,8 +439,8 @@ export function NewsletterSignupPopup({
           {closeButton}
           <div className="h-2 w-full bg-brand-gradient" aria-hidden="true" />
           <div className="p-6 text-center sm:p-8">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-gradient text-white shadow-glow">
-              <Sparkles className="h-6 w-6" aria-hidden="true" />
+            <div className={`mx-auto flex h-14 w-14 items-center justify-center ${iconUrl ? "" : "rounded-2xl bg-brand-gradient text-white shadow-glow"}`}>
+              {iconUrl ? <img src={iconUrl} alt="" className="h-full w-full object-contain" /> : <Sparkles className="h-6 w-6" aria-hidden="true" />}
             </div>
             <h3 className="mt-4 font-display text-2xl font-bold leading-tight text-zinc-900 dark:text-zinc-100">
               {resolvedTitle}
@@ -469,7 +474,11 @@ export function NewsletterSignupPopup({
         {closeButton}
 
         <div className="grid lg:grid-cols-[1.05fr_0.95fr]">
-          <div className="relative overflow-hidden bg-zinc-100 dark:bg-zinc-900">
+          {iconUrl ? (
+            <div className="flex min-h-[220px] items-center justify-center p-8 sm:min-h-[280px] lg:min-h-[420px]">
+              <img src={iconUrl} alt="" className="h-14 w-14 object-contain sm:h-16 sm:w-16" />
+            </div>
+          ) : <div className="relative overflow-hidden bg-zinc-100 dark:bg-zinc-900">
             <div className="absolute inset-0 bg-[linear-gradient(135deg,rgba(17,24,39,0.92),rgba(76,29,149,0.7))]" />
             <div className="relative h-full min-h-[220px] sm:min-h-[280px] lg:min-h-[420px]">
               <div className="absolute inset-0 flex items-center justify-center bg-[radial-gradient(circle_at_top_left,rgba(255,255,255,0.18),transparent_48%)]" />
@@ -494,7 +503,7 @@ export function NewsletterSignupPopup({
                 </div>
               </div>
             </div>
-          </div>
+          </div>}
 
           <div className="flex flex-col justify-center p-4 sm:p-6 lg:p-10">
             <div className="space-y-3 sm:space-y-5">

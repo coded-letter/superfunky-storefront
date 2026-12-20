@@ -99,7 +99,8 @@ test("product detail loading falls back to the Woo Store API when WooGraphQL omi
 
 test("single-locale catalogs merge current Store API products with GraphQL products", () => {
   const source = readFileSync(new URL("./commerce.ts", import.meta.url), "utf8");
-  assert.match(source, /const storeApiResult = configuredLanguageCodes\.length <= 1\s*\?\s*await getOptionalStoreApiCatalogProducts\("catalog"\)/);
+  assert.match(source, /const storeApiRequest = configuredLanguageCodes\.length <= 1\s*\?\s*getOptionalStoreApiCatalogProducts\("catalog"\)/);
+  assert.match(source, /const storeApiRequest[\s\S]*?await Promise\.all\([\s\S]*?fetchArchiveNodesInBatches[\s\S]*?const storeApiResult = await storeApiRequest/);
   assert.match(source, /\.\.\.storeApiProducts\.filter/);
   assert.match(source, /fetchRestArchiveNodes<StoreApiCatalogProduct>\(url\.toString\(\)\)/);
   assert.match(source, /const availability = await isRestRouteAvailable\(route\)/);

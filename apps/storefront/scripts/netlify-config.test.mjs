@@ -59,8 +59,12 @@ test("static generation validates and merges backend rules with generated Netlif
   assert.match(source, /staticGenerationConfig\.netlifyHeaders = validateNetlifyHeaders/);
   const customRedirects = source.indexOf("return composeNetlifyRedirects(staticGenerationConfig.netlifyRedirects, [");
   const generatedRedirects = source.indexOf('"/login  /auth  301"', customRedirects);
+  const cmsNotFoundRules = source.indexOf("...cmsNotFoundRouteRules(routes, configuredLanguageCodes, defaultLanguage)", generatedRedirects);
+  const artifactRules = source.indexOf("artifactProxyRedirects(artifactDelivery.manifest, artifactDelivery.origin)", generatedRedirects);
   const spaFallback = source.indexOf('"/*  /app-shell.html  200"', generatedRedirects);
   assert.ok(customRedirects >= 0 && generatedRedirects > customRedirects && spaFallback > generatedRedirects, "custom redirects must precede generated rules and the SPA fallback");
+  assert.ok(cmsNotFoundRules > generatedRedirects && cmsNotFoundRules < artifactRules && artifactRules < spaFallback, "known 404s must precede artifact and SPA rewrites");
+  assert.match(source, /renderRoute\(cmsRoute, \{ notFoundDocument: true \}\)/);
   assert.match(source, /"X-Frame-Options"/, "generated baseline security headers must remain present");
   assert.match(source, /\.\.\.staticGenerationConfig\.netlifyHeaders\.split/);
   assert.match(source, /resolve\(outputDirectory, "_redirects"\)/);

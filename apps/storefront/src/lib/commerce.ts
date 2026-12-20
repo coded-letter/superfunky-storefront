@@ -1112,6 +1112,9 @@ export async function getCommerceCatalog(
     STOREFRONT_BACKEND_PROFILE,
     configuredLanguageCodes,
   );
+  const storeApiRequest = configuredLanguageCodes.length <= 1
+    ? getOptionalStoreApiCatalogProducts("catalog")
+    : Promise.resolve({ products: [], incomplete: false });
   const [
     {
       data,
@@ -1160,9 +1163,7 @@ export async function getCommerceCatalog(
     firstPage = null;
     return page.products || { nodes: [], pageInfo: { hasNextPage: false } };
   });
-  const storeApiResult = configuredLanguageCodes.length <= 1
-    ? await getOptionalStoreApiCatalogProducts("catalog")
-    : { products: [], incomplete: false };
+  const storeApiResult = await storeApiRequest;
   const storeApiProducts = storeApiResult.products;
   const graphqlReviews: CmsCommerceReview[] = data.reviews?.nodes.flatMap((review) => {
     const product = review.commentedOn?.node;

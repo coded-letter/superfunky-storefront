@@ -5,8 +5,10 @@ import { getAuthorArchive } from "./authors";
 import { getPageByUri } from "./pages";
 import { getPostTaxonomyArchive, type PostTaxonomy, type TaxonomyIdentifierType } from "./postArchives";
 import { getPostByUri } from "./posts";
+import { backendPostUriFromStorefrontPath } from "./postRoutePaths.mjs";
+import { productRouteIdentifier } from "./productRoutes";
 import { artifactRouteHydrationEnabled, warmStorefrontDocument } from "./storefrontDocumentWarmup";
-import { resolveTaxonomyArchiveIdentifier } from "./taxonomyRoutes";
+import { postTaxonomyArchiveCacheKey, resolvePostTaxonomyArchiveIdentifier, resolveTaxonomyArchiveIdentifier } from "./taxonomyRoutes";
 
 function commerceTaxonomyForPath(pathname: string, languageCodes: readonly string[]): CommerceTaxonomy | null {
   const segments = pathname.split("/").filter(Boolean);
@@ -40,27 +42,26 @@ function publicArchiveForPath(
   const [prefix, slug] = routeSegments;
   if (prefix === "author" && slug) return { type: "author", slug };
   if (prefix === "blog" && ["category", "tag"].includes(routeSegments[1]) && routeSegments[2]) {
+    const taxonomy = routeSegments[1] as PostTaxonomy;
     return {
       type: "taxonomy",
-      taxonomy: routeSegments[1] as PostTaxonomy,
-      identifier: routeSegments[2],
-      idType: "SLUG",
+      taxonomy,
+      ...resolvePostTaxonomyArchiveIdentifier(pathname, taxonomy),
     };
   }
   if (["category", "tag"].includes(prefix) && slug) {
     return {
       type: "taxonomy",
       taxonomy: prefix as PostTaxonomy,
-      identifier: pathname === "/" ? "/" : `${pathname.replace(/\/+$/, "")}/`,
-      idType: "URI",
+      ...resolvePostTaxonomyArchiveIdentifier(pathname, prefix as PostTaxonomy),
     };
   }
   if (["c", "t"].includes(prefix) && slug) {
+    const taxonomy = prefix === "c" ? "category" : "tag";
     return {
       type: "taxonomy",
-      taxonomy: prefix === "c" ? "category" : "tag",
-      identifier: pathname === "/" ? "/" : `${pathname.replace(/\/+$/, "")}/`,
-      idType: "URI",
+      taxonomy,
+      ...resolvePostTaxonomyArchiveIdentifier(pathname, taxonomy),
     };
   }
   return null;
@@ -109,7 +110,7 @@ export async function prefetchStorefrontRoute(
   }
   if (publicArchive?.type === "taxonomy") {
     await prefetchIncrementalData(
-      `post-${publicArchive.taxonomy}-archive:${publicArchive.idType}:${publicArchive.identifier}:${languageCode}`,
+      postTaxonomyArchiveCacheKey(publicArchive.taxonomy, publicArchive, languageCode),
       () => getPostTaxonomyArchive(
         publicArchive.taxonomy,
         publicArchive.identifier,
@@ -121,13 +122,21 @@ export async function prefetchStorefrontRoute(
   }
   const shopProduct = pathname.match(/^\/shop\/(?!category\/|tag\/|brand\/)([^/]+)\/?$/);
   if (shopProduct || /^\/product\//.test(pathname)) {
-    const identifier = shopProduct?.[1] || pathname;
+    const identifier = productRouteIdentifier(pathname);
     await prefetchIncrementalData(`product:${identifier}`, () => getProductByUriOrSlug(identifier, languageCode));
     return;
   }
 
-  if (/^\/blog\/(?!category\/|tag\/|author\/)[^/]+\/?$/.test(pathname)) {
-    await prefetchIncrementalData(`post:${uri}`, () => getPostByUri(uri));
+  const routeSegments = pathname.split("/").filter(Boolean);
+  const firstSegment = routeSegments[0]?.toLowerCase();
+  const unprefixedSegments = languageCodes.some((code) => code.toLowerCase() === firstSegment)
+    ? routeSegments.slice(1)
+    : routeSegments;
+  if (unprefixedSegments.length === 2
+    && unprefixedSegments[0] === "blog"
+    && !["category", "tag", "author"].includes(unprefixedSegments[1])) {
+    const postUri = backendPostUriFromStorefrontPath(pathname);
+    await prefetchIncrementalData(`post:${postUri}`, () => getPostByUri(postUri));
     return;
   }
 
@@ -145,6 +154,7 @@ export async function prefetchStorefrontRoute(
   } else if (node?.type === "Post") {
     await prefetchIncrementalData(`post:${uri}`, () => getPostByUri(uri));
   } else if (node?.type === "Product") {
-    await prefetchIncrementalData(`product:${pathname}`, () => getProductByUriOrSlug(pathname, languageCode));
+    const identifier = productRouteIdentifier(pathname);
+    await prefetchIncrementalData(`product:${identifier}`, () => getProductByUriOrSlug(identifier, languageCode));
   }
 }

@@ -82,8 +82,85 @@ The storefront-generated `/sitemap.xml` is authoritative for public frontend rou
 The WordPress sitemap index is mirrored separately as `/wp-sitemap.xml`; it does not
 overwrite the storefront sitemap during postbuild.
 
-The WordPress Control Center's Build & Deploy settings can trigger the deployment
-webhook after debounced public-content changes and on a configurable WP-Cron interval.
+The WordPress Control Center provides a manual deployment webhook action. In legacy
+build-webhook mode, Pro users may also enable periodic builds through WP-Cron. Saving
+settings or editing content does not trigger an immediate deployment.
+
+Public post, product, and taxonomy data is included in generated route hydration assets for
+legacy webhook builds as well as static-first builds. The storefront keeps generated page, post,
+product, and archive content visible while interactive content loads. WordPress-rendered post artifacts
+can reuse a matching build seed through the generated post hydration manifest. The
+post ID and modification time must match; older artifacts without a comparable
+timestamp, changed posts, and missing assets fall back to live data. Post data is
+revalidated in the background. This post match does not establish that all related
+data, such as comments or SEO, is unchanged.
+
+WordPress product and taxonomy artifacts cannot yet reuse build hydration seeds.
+Their artifact revision is an invalidation queue target, not a consistent snapshot
+identifier: changes are collected before the debounced revision advances, workers
+may render after their target revision was assigned, and the revision endpoint can
+be cached by shared caches. Build seeds currently use revision zero. Equal revision
+numbers alone must not be used to match these separately generated payloads. Safe
+full-model handoff requires a versioned snapshot contract covering all route data and its
+dependencies, including changes during rendering, as well as site, shell, route,
+locale, type, and identity checks. Artifact HTML remains visible while live data
+loads. When the React product or product-taxonomy route activates before its live
+response, it can show a separate limited preview from the initial artifact: title,
+plain description, image, and local product links only. It checks shell, route,
+language, entity identity, and type. The document and shell are assumed to come from
+the same site; the payload does not independently prove site identity. The preview
+can be stale, including deleted content and archive membership. It is replaced by
+the complete live response or by the normal not-found page for a missing entity.
+On failure it remains visible with an error and retry; it never enables cached prices,
+stock, variations, or purchasing. Query-string routes, invalid or mismatched payloads
+fall back to ordinary loading. This does not fetch a field-level delta or validate a
+source snapshot.
+On generic product and product-taxonomy routes, a validated artifact can provide a
+route-type hint for starting the live commerce request while route discovery is
+still running. The hint is never used as product or archive data. Pending live
+requests are shared only for the same route identity and language and discarded on
+completion; when the hint is absent, unrecognized or fails, ordinary loading
+continues. Snapshot-matched full-model handoff remains disabled.
+
+The shared snapshot-envelope matcher is an isolated, inactive first step. It checks
+the public artifact identity, route kind, entity ID, expected cache key, snapshot
+ID, exact seed bytes, expiration, and basic seed identity. A caller must also supply
+a full model validator; the matcher rejects a seed when that validator rejects it.
+It returns only the
+selected cache entry, not other entries in the asset. This is not a provenance or
+complete model validation: matching IDs and hashes cannot establish that source
+data stayed unchanged while either document was generated. It is not connected to
+builds, artifact generation, or runtime hydration. A producer must first capture
+the artifact and complete seed from the same consistent source snapshot, including
+external data and plugin-provided fields, or explicitly decline to issue a binding.
+The eventual consumer must validate the full model and retain immediate commerce
+revalidation before enabling the handoff. Unverifiable sources and old artifacts
+must continue to use live loading.
+
+Commerce shortcode portals activate near the viewport
+and request the shared catalog only when a consumer mounts. Cached catalog data is
+refreshed immediately on activation so prices and stock are updated; checkout uses
+the live WooCommerce cart and validates its own totals.
+After a successful live refresh, the response no longer inherits the build seed's
+freshness metadata. If the artifact revision check fails, the storefront logs the
+failure and attempts a live refresh instead. Prefix invalidation also prevents
+older in-flight requests from repopulating the shared cache; callers already waiting
+on those requests can still receive their original responses.
+Product-detail pages retain cached descriptions and images while refreshing, but
+wait for live data before showing price, stock, or purchase controls. If the refresh
+fails, the page reports the error instead of using cached prices or stock for purchasing.
+Product taxonomy archives likewise show saved names and images while refreshing, without
+cached prices or purchase controls. Newly generated WordPress product and archive artifact
+HTML also omits visible snapshot prices and availability. Product structured-data offers
+remain build-time snapshots for SEO and can be stale until the next generation.
+Confirmed missing pages, posts, products, archives, and profiles use the localized CMS
+404 page when available, otherwise a built-in noindex fallback. Transport errors are
+shown separately. Netlify rules return HTTP 404 for discovered CMS 404 page URLs
+and known missing-asset paths; generated CMS 404 documents are noindex and do not
+inherit the editable page's canonical URL. For client-resolved routes, the host's SPA rewrite can still return
+HTTP 200 before the application resolves a missing route; a real HTTP 404 requires a
+host or artifact response that can determine the route status. The catch-all remains
+enabled so routes created since the last build and client-only routes remain reachable.
 
 ## WooCommerce compatibility
 
@@ -148,10 +225,11 @@ classes are not Tailwind utilities. They continue to use WordPress global/block 
 and the storefront compatibility CSS. The production build does not render blocks,
 execute shortcodes, or fetch CSS or JavaScript from CMS content for Tailwind extraction.
 
-The critical portion of backend custom CSS is safely inlined into each prerendered
-document head before the static WordPress stylesheet and before the application module
-can hydrate. The complete generated stylesheet remains the authoritative fallback and
-preserves the existing critical/deferred cascade.
+Backend critical custom CSS is included once in the render-blocking static WordPress
+stylesheet, after WordPress global and block styles. Deferred custom CSS is emitted in
+a separate stylesheet and activated after load or a short timeout. If the static
+stylesheet is unavailable during hydration, temporary runtime styles are removed
+when it finishes loading.
 
 ## Public component selectors
 

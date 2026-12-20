@@ -55,7 +55,6 @@ export async function writeStaticWordPressStyleAssets({
     href: `/assets/${criticalFilename}`,
     deferredHref,
     sourceHash,
-    criticalCss: layers.critical,
     fontAssets: localized.fontAssets,
     preloadAssets: localized.preloadAssets,
   };

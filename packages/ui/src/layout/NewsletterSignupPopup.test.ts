@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   NEWSLETTER_POPUP_OPEN_DELAY_MS,
@@ -9,6 +10,15 @@ import {
   type PopupState,
 } from "./NewsletterSignupPopup.behavior.ts";
 import { resolveUiString } from "../locale/uiStrings.ts";
+
+test("all popup variants use the site icon with their existing fallback", () => {
+  const popup = readFileSync(new URL("./NewsletterSignupPopup.tsx", import.meta.url), "utf8");
+  const chrome = readFileSync(new URL("./StorefrontChromeMockup.tsx", import.meta.url), "utf8");
+  assert.match(chrome, /<NewsletterSignupPopup[\s\S]*?iconUrl=\{storefrontConfig\?\.branding\.iconUrl \|\| undefined\}/);
+  assert.equal((popup.match(/<img src=\{iconUrl\}/g) || []).length, 3);
+  assert.match(popup, /iconUrl \? "" : "rounded-2xl bg-brand-gradient/);
+  assert.match(popup, /iconUrl \? \(\s*<div className="flex min-h-\[220px\] items-center justify-center p-8/);
+});
 
 class MemoryStorage implements Pick<Storage, "getItem" | "setItem"> {
   readonly #values = new Map<string, string>();
