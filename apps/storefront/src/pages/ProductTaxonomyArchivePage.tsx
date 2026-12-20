@@ -21,6 +21,7 @@ import {
 import { ArchiveDescriptionSection } from "./shared";
 import { useCanonicalContentLanguage } from "../lib/useCanonicalContentLanguage";
 import { archivePricesChanged, useCommerceReadinessTiming, useConfirmedPriceChange } from "../lib/commercePriceChanges";
+import { COMMERCE_REFRESH_INTERVAL_MS } from "../lib/commerceRefreshPolicy";
 
 export function ProductTaxonomyArchivePage({ taxonomy }: { taxonomy: CommerceTaxonomy }) {
   const t = useT();
@@ -55,6 +56,7 @@ export function ProductTaxonomyArchivePage({ taxonomy }: { taxonomy: CommerceTax
     true,
     {
       refreshSeedImmediately: true,
+      refreshIntervalMs: COMMERCE_REFRESH_INTERVAL_MS,
       refreshCached: (cached) => cached ? refreshSimpleArchiveSnapshot(cached, undefined, {
         taxonomy, ...currentIdentifier, languageCode,
       }) : Promise.resolve(null),
@@ -88,12 +90,11 @@ export function ProductTaxonomyArchivePage({ taxonomy }: { taxonomy: CommerceTax
     return <NotFoundContent />;
   }
 
-  return <ProductTaxonomyArchive archive={archive} liveReady={!isRevalidating && !error} refreshError={error} priceChanged={priceChanged} />;
+  return <ProductTaxonomyArchive archive={archive} refreshError={error} priceChanged={priceChanged} />;
 }
 
-function ProductTaxonomyArchive({ archive, liveReady, refreshError, priceChanged }: {
+function ProductTaxonomyArchive({ archive, refreshError, priceChanged }: {
   archive: CmsProductArchive;
-  liveReady: boolean;
   refreshError: Error | null;
   priceChanged: boolean;
 }) {
@@ -211,7 +212,6 @@ function ProductTaxonomyArchive({ archive, liveReady, refreshError, priceChanged
           products={archive.products}
           cardVariant={shopProductCardVariant}
           gridVariant="standard"
-          allowPurchaseActions={liveReady}
         />
       ) : (
         <section className="grid gap-3 rounded-3xl border border-dashed border-zinc-300 bg-zinc-50 p-10 text-center dark:border-zinc-700 dark:bg-zinc-900/40">

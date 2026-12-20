@@ -35,7 +35,7 @@ const memoryCache = new Map<string, unknown>();
 const inFlightRequests = new Map<string, Promise<unknown>>();
 const backgroundRefreshes = new Map<string, ReturnType<typeof setTimeout>>();
 const refreshSubscribers = new Map<string, Set<(value: unknown) => void>>();
-const recentVerifiedData = new Map<string, { value: unknown; at: number }>();
+const recentVerifiedData = new Map<string, { value: unknown; at: number; hydrationProtectedUntil?: number }>();
 const cacheGenerations = new Map<string, number>();
 const VERIFIED_PREFETCH_TTL_MS = 5_000;
 const artifactMetadata = new Map<string, ArtifactSeedMetadata>();
@@ -269,6 +269,9 @@ export function seedStorefrontHydration(input: unknown): StorefrontHydrationPayl
       || entry.cacheKey === "wordpress-theme-styles:v5";
     if (!compatible) continue;
     const storageKey = storageKeyFor(entry.cacheKey);
+    const recent = recentVerifiedData.get(storageKey);
+    if (recent && recent.value === readCache(storageKey)
+      && recent.hydrationProtectedUntil !== undefined && recent.hydrationProtectedUntil > Date.now()) continue;
     supersedePendingRefresh(storageKey);
     memoryCache.set(storageKey, entry.value);
     writePersistedCache(storageKey, entry.value);
@@ -286,7 +289,7 @@ export function prefetchIncrementalData<T>(cacheKey: string, fetcher: () => Prom
   return cached === null ? preloadIncrementalData(cacheKey, fetcher) : Promise.resolve(cached);
 }
 
-function scheduleBackgroundRefresh<T>(cacheKey: string, fetcher: () => Promise<T>, delayMs: number): void {
+function scheduleBackgroundRefresh<T>(cacheKey: string, fetcher: () => Promise<T>, delayMs: number, verifiedTtlMs: number): void {
   const storageKey = storageKeyFor(cacheKey);
   if (backgroundRefreshes.has(storageKey)) return;
   const generation = cacheGenerations.get(storageKey) ?? 0;
@@ -294,12 +297,15 @@ function scheduleBackgroundRefresh<T>(cacheKey: string, fetcher: () => Promise<T
     if (backgroundRefreshes.get(storageKey) !== timer) return;
     backgroundRefreshes.delete(storageKey);
     if (!refreshSubscribers.get(storageKey)?.size) {
-      recentVerifiedData.delete(storageKey);
       return;
     }
     void preloadIncrementalData(cacheKey, fetcher).then((full) => {
       if ((cacheGenerations.get(storageKey) ?? 0) !== generation || readCache<T>(storageKey) !== full) return;
-      recentVerifiedData.delete(storageKey);
+      const at = Date.now();
+      recentVerifiedData.set(storageKey, {
+        value: full, at,
+        hydrationProtectedUntil: verifiedTtlMs > VERIFIED_PREFETCH_TTL_MS ? at + verifiedTtlMs : undefined,
+      });
       refreshSubscribers.get(storageKey)?.forEach((notify) => notify(full));
     }).catch((error: unknown) => {
       console.warn("Background content refresh failed; retaining live commerce data.", error);
@@ -313,12 +319,13 @@ export function refreshIncrementalData<T>(
   fetcher: () => Promise<T>,
   refreshCached: (cached: T) => Promise<T | null>,
   backgroundRefreshDelayMs = 10_000,
+  verifiedTtlMs = VERIFIED_PREFETCH_TTL_MS,
 ): Promise<T> {
   const storageKey = storageKeyFor(cacheKey);
   const cached = readCache<T>(storageKey);
   const generation = cacheGenerations.get(storageKey) ?? 0;
   const recent = recentVerifiedData.get(storageKey);
-  if (recent && cached === recent.value && Date.now() - recent.at < VERIFIED_PREFETCH_TTL_MS) {
+  if (recent && cached === recent.value && Date.now() >= recent.at && Date.now() - recent.at < verifiedTtlMs) {
     return Promise.resolve(cached as T);
   }
   let usedFast = false;
@@ -345,9 +352,13 @@ export function refreshIncrementalData<T>(
     }
     return fetcher();
   }).then((result) => {
-    if (usedFast && (cacheGenerations.get(storageKey) ?? 0) === generation && readCache<T>(storageKey) === result) {
-      recentVerifiedData.set(storageKey, { value: result, at: Date.now() });
-      scheduleBackgroundRefresh(cacheKey, fetcher, backgroundRefreshDelayMs);
+    if ((cacheGenerations.get(storageKey) ?? 0) === generation && readCache<T>(storageKey) === result) {
+      const at = Date.now();
+      recentVerifiedData.set(storageKey, {
+        value: result, at,
+        hydrationProtectedUntil: verifiedTtlMs > VERIFIED_PREFETCH_TTL_MS ? at + verifiedTtlMs : undefined,
+      });
+      if (usedFast) scheduleBackgroundRefresh(cacheKey, fetcher, backgroundRefreshDelayMs, verifiedTtlMs);
     }
     return result;
   });
@@ -446,6 +457,7 @@ export function useIncrementalData<T>(
     refreshSeedImmediately?: boolean;
     refreshCached?: (cached: T) => Promise<T | null>;
     backgroundRefreshDelayMs?: number;
+    refreshIntervalMs?: number;
   },
 ): IncrementalDataState<T> {
   const refreshSeedImmediately = options?.refreshSeedImmediately === true;
@@ -476,6 +488,7 @@ export function useIncrementalData<T>(
     const fetchFull = fetcherRef.current;
     const refreshCached = optionsRef.current?.refreshCached;
     const backgroundDelay = optionsRef.current?.backgroundRefreshDelayMs;
+    const refreshInterval = optionsRef.current?.refreshIntervalMs;
     const subscribers = refreshSubscribers.get(storageKey) ?? new Set<(value: unknown) => void>();
     const onBackgroundRefresh = (value: unknown) => {
       if (!cancelled) setState({
@@ -505,7 +518,7 @@ export function useIncrementalData<T>(
         if (cancelled) return cached;
       }
       return refreshCached
-        ? refreshIncrementalData(cacheKey, fetchFull, refreshCached, backgroundDelay)
+        ? refreshIncrementalData(cacheKey, fetchFull, refreshCached, backgroundDelay, refreshInterval)
         : preloadIncrementalData(cacheKey, fetchFull);
     };
 
@@ -531,8 +544,24 @@ export function useIncrementalData<T>(
         });
       });
 
+    const interval = refreshInterval && refreshInterval > 0 && refreshCached
+      ? setInterval(() => {
+          void refreshIncrementalData(cacheKey, fetcherRef.current, refreshCached, backgroundDelay, refreshInterval)
+            .then((fresh) => {
+              if (!cancelled) setState({ storageKey, data: fresh, isLoading: false, isRevalidating: false, error: null });
+            })
+            .catch((error: unknown) => {
+              if (!cancelled) setState((previous) => ({
+                ...previous,
+                error: error instanceof Error ? error : new Error(String(error)),
+              }));
+            });
+        }, refreshInterval)
+      : undefined;
+
     return () => {
       cancelled = true;
+      if (interval !== undefined) clearInterval(interval);
       subscribers.delete(onBackgroundRefresh);
       if (subscribers.size === 0) refreshSubscribers.delete(storageKey);
     };

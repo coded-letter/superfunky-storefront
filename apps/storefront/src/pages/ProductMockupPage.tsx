@@ -36,6 +36,7 @@ import { productRouteIdentifier } from "../lib/productRoutes";
 import { createReview } from "../lib/comments";
 import { useCanonicalContentLanguage } from "../lib/useCanonicalContentLanguage";
 import { productPricesChanged, useCommerceReadinessTiming, useConfirmedPriceChange } from "../lib/commercePriceChanges";
+import { COMMERCE_REFRESH_INTERVAL_MS } from "../lib/commerceRefreshPolicy";
 import { mountCmsBehaviors, sanitizeCmsHtml } from "../lib/cmsBehaviors";
 import { DEFAULT_STOREFRONT_CONFIGURATION } from "../lib/navigation";
 import { useStorefrontPath } from "../lib/storefrontPaths";
@@ -64,6 +65,7 @@ export function ProductMockupPage() {
     true,
     {
       refreshSeedImmediately: true,
+      refreshIntervalMs: COMMERCE_REFRESH_INTERVAL_MS,
       refreshCached: (cached) => cached ? refreshSimpleProductSnapshot(cached, identifier, languageCode) : Promise.resolve(null),
     },
   );
@@ -220,7 +222,7 @@ function ProductTemplate({ product, liveReady, refreshError, priceChanged }: { p
   };
 
   const addToCart = () => {
-    if (!liveReady || !canPurchase || isInquiry || missingPurchasePrice || isExternal || isGrouped) return;
+    if (!canPurchase || isInquiry || missingPurchasePrice || isExternal || isGrouped) return;
     const variantLabel = Object.values(selectedOptions).filter(Boolean).join(" / ") || undefined;
     addItem(
       {
@@ -432,8 +434,6 @@ function ProductTemplate({ product, liveReady, refreshError, priceChanged }: { p
                   href={product.card.externalUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-disabled={!liveReady}
-                  onClick={(event) => { if (!liveReady) event.preventDefault(); }}
                   className="self-end rounded-full bg-brand-600 px-6 py-3 text-sm font-semibold text-white no-underline hover:bg-brand-700"
                 >
                   {product.externalButtonText || t("product.buy_now")}
@@ -450,7 +450,7 @@ function ProductTemplate({ product, liveReady, refreshError, priceChanged }: { p
             ) : (
               <button
                 type="button"
-                disabled={!liveReady || !canPurchase || missingPurchasePrice || isGrouped || remainingStock === 0}
+                disabled={!canPurchase || missingPurchasePrice || isGrouped || remainingStock === 0}
                 onClick={addToCart}
                 className="self-end rounded-full bg-brand-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
