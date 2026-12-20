@@ -28,13 +28,14 @@ import { renderCmsContent } from "../components/CmsPageContent";
 import { WORDPRESS_SHORTCODE_RENDERERS } from "../components/wordpressShortcodes";
 import { APPLICATION_SHORTCODE_RENDERERS } from "../components/applicationShortcodeRenderers";
 import { useIncrementalData } from "@funky/sdk/react";
-import { normalizeProductDetail, resolveProductPriceMode, type CmsProductDetail } from "../lib/commerce";
+import { normalizeProductDetail, refreshSimpleProductSnapshot, resolveProductPriceMode, type CmsProductDetail } from "../lib/commerce";
 import { getWarmedProduct } from "../lib/artifactCommerceWarmup";
 import { readInitialArtifactCommercePreview } from "../lib/artifactCommercePreview";
 import { buildProductStructuredData } from "../lib/productJsonLd.mjs";
 import { productRouteIdentifier } from "../lib/productRoutes";
 import { createReview } from "../lib/comments";
 import { useCanonicalContentLanguage } from "../lib/useCanonicalContentLanguage";
+import { productPricesChanged, useCommerceReadinessTiming, useConfirmedPriceChange } from "../lib/commercePriceChanges";
 import { mountCmsBehaviors, sanitizeCmsHtml } from "../lib/cmsBehaviors";
 import { DEFAULT_STOREFRONT_CONFIGURATION } from "../lib/navigation";
 import { useStorefrontPath } from "../lib/storefrontPaths";
@@ -61,9 +62,14 @@ export function ProductMockupPage() {
     `product:${identifier}`,
     () => getWarmedProduct(identifier, languageCode),
     true,
-    { refreshSeedImmediately: true },
+    {
+      refreshSeedImmediately: true,
+      refreshCached: (cached) => cached ? refreshSimpleProductSnapshot(cached, identifier, languageCode) : Promise.resolve(null),
+    },
   );
   const normalizedProduct = product ? normalizeProductDetail(product) : null;
+  const priceChanged = useConfirmedPriceChange(`product:${identifier}:${languageCode}`, product, !isRevalidating && !error, productPricesChanged);
+  useCommerceReadinessTiming(`product:${identifier}:${languageCode}`, Boolean(product) && !isLoading && !isRevalidating && !error);
 
   useCanonicalContentLanguage(
     normalizedProduct?.languageCode,
@@ -81,10 +87,10 @@ export function ProductMockupPage() {
   if (error && !normalizedProduct) return <ProductStatus title={t("product.unavailable")} message={error.message} />;
   if (!normalizedProduct) return <NotFoundContent />;
 
-  return <ProductTemplate key={normalizedProduct.id} product={normalizedProduct} liveReady={!isRevalidating && !error} refreshError={error} />;
+  return <ProductTemplate key={normalizedProduct.id} product={normalizedProduct} liveReady={!isRevalidating && !error} refreshError={error} priceChanged={priceChanged} />;
 }
 
-function ProductTemplate({ product, liveReady, refreshError }: { product: CmsProductDetail; liveReady: boolean; refreshError: Error | null }) {
+function ProductTemplate({ product, liveReady, refreshError, priceChanged }: { product: CmsProductDetail; liveReady: boolean; refreshError: Error | null; priceChanged: boolean }) {
   const t = useT();
   const contentRef = useRef<HTMLDivElement>(null);
   const shopPath = useStorefrontPath("shop", "/shop");
@@ -309,9 +315,18 @@ function ProductTemplate({ product, liveReady, refreshError }: { product: CmsPro
             />
             <div className="flex flex-wrap items-baseline gap-2">
               {!liveReady ? (
-                <p role="status" className="m-0 text-sm text-zinc-500 dark:text-zinc-400">
-                  {refreshError ? `${t("product.unavailable")}: ${refreshError.message}` : t("product.loading")}
-                </p>
+                <>
+                  {!isInquiry && (isVariable ? product.card.priceRangeLabel || product.card.priceLabel : price) ? (
+                    <p className="m-0 text-2xl font-bold text-zinc-950 dark:text-zinc-50">
+                      {isVariable ? product.card.priceRangeLabel || product.card.priceLabel : price}
+                    </p>
+                  ) : null}
+                  {refreshError ? (
+                    <p role="status" className="m-0 text-sm text-zinc-500 dark:text-zinc-400">
+                      {t("product.unavailable")}: {refreshError.message}
+                    </p>
+                  ) : null}
+                </>
               ) : !isInquiry ? (
                 <>
                   <p className="m-0 text-2xl font-bold text-zinc-950 dark:text-zinc-50">{price || t("product.price_unavailable")}</p>
@@ -325,6 +340,7 @@ function ProductTemplate({ product, liveReady, refreshError }: { product: CmsPro
                 </p>
               )}
             </div>
+            {priceChanged ? <p role="status" className="m-0 text-sm text-zinc-500 dark:text-zinc-400">{t("product.price_changed")}</p> : null}
           </div>
 
           {hasPrimaryDescription ? (

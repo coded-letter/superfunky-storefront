@@ -5,6 +5,8 @@
  * the rest of this codebase's graceful-fallback convention. */
 
 import { GRAPHQL_ENDPOINT, isBackendConfigured } from "./environment.ts";
+import { createGraphqlRequestLimiter, type GraphqlRequestPriority } from "./graphqlRequestLimiter.ts";
+import { recordTiming, timingStart } from "./performanceTiming.ts";
 
 export type GraphqlResponse<T> = {
   data: T | null;
@@ -33,32 +35,10 @@ const SERVER_REQUEST_ORIGIN = typeof window === "undefined"
       }
     })()
   : null;
-let activeGraphqlRequests = 0;
-const graphqlRequestQueue: (() => void)[] = [];
-
-async function acquireGraphqlRequestSlot(): Promise<void> {
-  if (activeGraphqlRequests < MAX_CONCURRENT_GRAPHQL_REQUESTS) {
-    activeGraphqlRequests += 1;
-    return;
-  }
-  await new Promise<void>((resolve) => graphqlRequestQueue.push(resolve));
-}
-
-function releaseGraphqlRequestSlot(): void {
-  const release = () => {
-    const nextRequest = graphqlRequestQueue.shift();
-    if (nextRequest) {
-      nextRequest();
-      return;
-    }
-    activeGraphqlRequests = Math.max(0, activeGraphqlRequests - 1);
-  };
-  if (IS_SERVER) {
-    setTimeout(release, SERVER_REQUEST_COOLDOWN_MS);
-    return;
-  }
-  release();
-}
+const requestLimiter = createGraphqlRequestLimiter(
+  MAX_CONCURRENT_GRAPHQL_REQUESTS,
+  IS_SERVER ? SERVER_REQUEST_COOLDOWN_MS : 0,
+);
 
 export function hasOnlyMissingGraphqlFields(
   errors: GraphqlResponse<unknown>["errors"],
@@ -89,12 +69,14 @@ export function hasOnlyMissingGraphqlFields(
  * attach it as a Bearer token (e.g. for `login`/`refreshToken` follow-up calls that
  * need an authenticated session) — most calls in this prototype are public queries
  * and don't need one. */
-export async function graphqlRequest<T>(query: string, variables?: Record<string, unknown>, authToken?: string | null): Promise<GraphqlResponse<T>> {
+export async function graphqlRequest<T>(query: string, variables?: Record<string, unknown>, authToken?: string | null, options?: { priority?: GraphqlRequestPriority }): Promise<GraphqlResponse<T>> {
   if (!isBackendConfigured || !GRAPHQL_ENDPOINT) {
     return { data: null, errors: [{ message: "No GraphQL endpoint configured (VITE_GRAPHQL_ENDPOINT)" }] };
   }
 
-  await acquireGraphqlRequestSlot();
+  const queueStart = timingStart();
+  await requestLimiter.acquire(IS_SERVER ? "normal" : options?.priority);
+  recordTiming("storefront:graphql-queue-wait", queueStart);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), GRAPHQL_REQUEST_TIMEOUT_MS);
   try {
@@ -129,6 +111,6 @@ export async function graphqlRequest<T>(query: string, variables?: Record<string
     return { data: null, errors: [{ message }] };
   } finally {
     clearTimeout(timeout);
-    releaseGraphqlRequestSlot();
+    requestLimiter.release();
   }
 }

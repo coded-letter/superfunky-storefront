@@ -751,6 +751,7 @@
   "product.in_stock": "在庫あり",
   "product.out_of_stock": "在庫切れ",
   "product.price_unavailable": "価格情報なし",
+  "product.price_changed": "価格が変更されました。現在の価格を表示しています。",
   "product.quantity": "数量",
   "product.link_unavailable": "商品リンクを利用できません",
   "product.details_heading": "商品詳細",

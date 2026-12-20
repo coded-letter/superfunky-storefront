@@ -12,6 +12,11 @@ test("product card galleries scroll fixed square thumbnails without compressing 
   assert.match(productCard, /sizes="3rem" className="block !h-full !w-full object-cover"/);
 });
 
+test("all card variants use the shared two-line title", () => {
+  assert.equal((productCard.match(/sf-product-card-title/g) || []).length, 2);
+  assert.match(productCard, /line-clamp-2/);
+});
+
 test("product gallery and lightbox preserve full image aspect ratios", () => {
   assert.match(productGallery, /className="absolute inset-0 block h-full w-full object-contain"/);
   assert.match(productImageLightbox, /className=\{isVectorImage\s*\?\s*"block h-\[75vh\] w-full max-w-full object-contain"\s*:\s*"block h-auto max-h-\[75vh\] w-auto max-w-full object-contain"\}/);

@@ -6,15 +6,19 @@ import { normalizeProductPageLayout } from "../../../../packages/ui/src/state/pr
 const productPage = readFileSync(new URL("../pages/ProductMockupPage.tsx", import.meta.url), "utf8");
 const productArchive = readFileSync(new URL("../pages/ProductTaxonomyArchivePage.tsx", import.meta.url), "utf8");
 
-test("product archives retain content but withhold cached commerce controls", () => {
+test("product archives show saved prices and withhold cached commerce controls", () => {
   assert.match(productArchive, /refreshSeedImmediately: true/);
   assert.match(productArchive, /liveReady=\{!isRevalidating && !error\}/);
   assert.match(productArchive, /!liveReady \? \([\s\S]*?archive\.products\.map[\s\S]*?\) : archive\.products\.length \? \([\s\S]*?<PaginableProductGrid/);
   assert.match(productArchive, /error && !archive/);
+  assert.doesNotMatch(productArchive, /product\.saved_price_notice/);
+  assert.match(productArchive, /product\.priceRangeLabel/);
 });
 
 test("product purchase controls wait for live product data and fail closed", () => {
-  assert.match(productPage, /getWarmedProduct\(identifier, languageCode\),\s*true,\s*\{ refreshSeedImmediately: true \}/);
+  assert.match(productPage, /getWarmedProduct\(identifier, languageCode\),\s*true,\s*\{[\s\S]*?refreshSeedImmediately: true/);
+  assert.match(productPage, /refreshSimpleProductSnapshot\(cached, identifier, languageCode\)/);
+  assert.match(productArchive, /refreshSimpleArchiveSnapshot\(cached, undefined,/);
   assert.match(productPage, /liveReady=\{!isRevalidating && !error\}/);
   assert.match(productPage, /if \(!liveReady \|\| !canPurchase/);
   assert.match(productPage, /\{!liveReady \? null : isInquiry \?/);
@@ -22,7 +26,8 @@ test("product purchase controls wait for live product data and fail closed", () 
   assert.match(productPage, /liveReady && productPageLayout === "studio" && showStudioRelatedProductsUnderMeta/);
   assert.match(productPage, /!liveReady \|\| \(productPageLayout === "studio"/);
   assert.match(productPage, /liveReady \? structured : \{ \.\.\.structured, offers: undefined \}/);
-  assert.match(productPage, /refreshError \? `\$\{t\("product.unavailable"\)\}/);
+  assert.match(productPage, /refreshError \? \(/);
+  assert.doesNotMatch(productPage, /product\.saved_price_notice/);
 });
 const productGallery = readFileSync(new URL("../../../../packages/ui/src/catalog/ProductGallery.tsx", import.meta.url), "utf8");
 const productLightbox = readFileSync(new URL("../../../../packages/ui/src/catalog/ProductImageLightbox.tsx", import.meta.url), "utf8");

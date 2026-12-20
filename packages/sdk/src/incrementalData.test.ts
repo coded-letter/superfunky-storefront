@@ -5,6 +5,7 @@ import {
   invalidateIncrementalDataPrefix,
   preloadIncrementalData,
   prefetchIncrementalData,
+  refreshIncrementalData,
   seedIncrementalData,
   seedStorefrontHydration,
   useIncrementalData,
@@ -240,6 +241,211 @@ test("live data can refresh immediately even when its static seed is unexpired",
   });
   assert.equal(fetchCount, 1);
   assert.equal(document.querySelector("span")?.textContent, "live");
+  await React.act(async () => root.unmount());
+  dom.window.close();
+});
+
+test("lightweight refresh unlocks cached data before a deferred full refresh", async () => {
+  const dom = new JSDOM('<div id="root"></div>', { url: "https://storefront.test/" });
+  Object.assign(globalThis, {
+    document: dom.window.document, window: dom.window, localStorage: dom.window.localStorage,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const React = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const key = `product:/fast-refresh-${Date.now()}/`;
+  seedStorefrontHydration({
+    schemaVersion: 1, shellVersion: "shell-test", contentRevision: 0,
+    generatedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    entries: [{ cacheKey: key, value: "saved", dependencies: ["product:1"] }],
+  });
+  let fullCount = 0;
+  let completeFull: (value: string) => void = () => {};
+  function Probe() {
+    const state = useIncrementalData(key, () => {
+      fullCount += 1;
+      return new Promise<string>((resolve) => { completeFull = resolve; });
+    }, true, {
+      refreshSeedImmediately: true,
+      refreshCached: async (cached) => `${cached}-verified`,
+      backgroundRefreshDelayMs: 20,
+    });
+    return React.createElement("span", null, `${state.data}:${state.isRevalidating}`);
+  }
+  const root = createRoot(document.querySelector("#root")!);
+  await React.act(async () => {
+    root.render(React.createElement(Probe));
+    await Promise.resolve();
+  });
+  assert.equal(document.querySelector("span")?.textContent, "saved-verified:false");
+  assert.equal(fullCount, 0);
+  await React.act(async () => { await new Promise((resolve) => setTimeout(resolve, 40)); });
+  assert.equal(fullCount, 1);
+  assert.equal(document.querySelector("span")?.textContent, "saved-verified:false");
+  await React.act(async () => { completeFull("complete"); await Promise.resolve(); });
+  assert.equal(document.querySelector("span")?.textContent, "complete:false");
+  await React.act(async () => root.unmount());
+  dom.window.close();
+});
+
+test("unsupported lightweight refresh uses the full loader without scheduling a duplicate", async () => {
+  const dom = new JSDOM('<div id="root"></div>', { url: "https://storefront.test/" });
+  Object.assign(globalThis, {
+    document: dom.window.document, window: dom.window, localStorage: dom.window.localStorage,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const React = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const key = `product:/fast-fallback-${Date.now()}/`;
+  seedStorefrontHydration({
+    schemaVersion: 1, shellVersion: "shell-test", contentRevision: 0,
+    generatedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    entries: [{ cacheKey: key, value: "saved", dependencies: ["product:1"] }],
+  });
+  let fullCount = 0;
+  function Probe() {
+    const state = useIncrementalData(key, async () => { fullCount += 1; return "full"; }, true, {
+      refreshSeedImmediately: true,
+      refreshCached: async () => null,
+      backgroundRefreshDelayMs: 5,
+    });
+    return React.createElement("span", null, state.data);
+  }
+  const root = createRoot(document.querySelector("#root")!);
+  await React.act(async () => { root.render(React.createElement(Probe)); await Promise.resolve(); });
+  await React.act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+  assert.equal(document.querySelector("span")?.textContent, "full");
+  assert.equal(fullCount, 1);
+  await React.act(async () => root.unmount());
+  dom.window.close();
+});
+
+test("prefetch and multiple mounted consumers share verification and deferred content refresh", async () => {
+  const dom = new JSDOM('<div id="root"></div>', { url: "https://storefront.test/" });
+  Object.assign(globalThis, {
+    document: dom.window.document, window: dom.window, localStorage: dom.window.localStorage,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const React = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const key = `product:/shared-fast-${Date.now()}/`;
+  seedIncrementalData(key, "seed");
+  let verifyCount = 0;
+  let fullCount = 0;
+  let resolveFast!: (value: string) => void;
+  const verify = () => {
+    verifyCount += 1;
+    return new Promise<string>((resolve) => { resolveFast = resolve; });
+  };
+  const full = async () => { fullCount += 1; return "full"; };
+  const prefetched = refreshIncrementalData(key, full, verify, 30);
+  function Probe({ name }: { name: string }) {
+    const state = useIncrementalData(key, full, true, {
+      refreshSeedImmediately: true, refreshCached: verify, backgroundRefreshDelayMs: 30,
+    });
+    return React.createElement("span", { "data-name": name }, `${state.data}:${state.isRevalidating}`);
+  }
+  const root = createRoot(document.querySelector("#root")!);
+  await React.act(async () => {
+    root.render(React.createElement(React.Fragment, null, React.createElement(Probe, { name: "a" }), React.createElement(Probe, { name: "b" })));
+    await Promise.resolve();
+  });
+  await React.act(async () => { resolveFast("verified"); await prefetched; });
+  assert.equal(verifyCount, 1);
+  assert.deepEqual([...document.querySelectorAll("span")].map((node) => node.textContent), ["verified:false", "verified:false"]);
+  await React.act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+  assert.equal(fullCount, 1);
+  assert.deepEqual([...document.querySelectorAll("span")].map((node) => node.textContent), ["full:false", "full:false"]);
+  await React.act(async () => root.unmount());
+  dom.window.close();
+});
+
+test("recent prefetch avoids duplicate verification and does not fetch full content after navigation away", async () => {
+  const dom = new JSDOM('<div id="root"></div>', { url: "https://storefront.test/" });
+  Object.assign(globalThis, {
+    document: dom.window.document, window: dom.window, localStorage: dom.window.localStorage,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const React = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const key = `product:/unmount-fast-${Date.now()}/`;
+  seedIncrementalData(key, "seed");
+  let verifyCount = 0;
+  let fullCount = 0;
+  const verify = async () => { verifyCount += 1; return "verified"; };
+  const full = async () => { fullCount += 1; return "full"; };
+  await refreshIncrementalData(key, full, verify, 40);
+  function Probe() {
+    const state = useIncrementalData(key, full, true, {
+      refreshSeedImmediately: true, refreshCached: verify, backgroundRefreshDelayMs: 40,
+    });
+    return React.createElement("span", null, state.data);
+  }
+  const root = createRoot(document.querySelector("#root")!);
+  await React.act(async () => { root.render(React.createElement(Probe)); await Promise.resolve(); });
+  assert.equal(verifyCount, 1);
+  await React.act(async () => root.unmount());
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(fullCount, 0);
+  assert.equal(await prefetchIncrementalData(key, async () => "unexpected"), "verified");
+  dom.window.close();
+});
+
+test("invalidating a pending lightweight refresh prevents its deferred full request", async () => {
+  const key = `product:/invalid-fast-${Date.now()}/`;
+  seedIncrementalData(key, "seed");
+  let resolveFast!: (value: string) => void;
+  let fullCount = 0;
+  const request = refreshIncrementalData(key, async () => { fullCount += 1; return "full"; },
+    () => new Promise<string>((resolve) => { resolveFast = resolve; }), 5);
+  invalidateIncrementalDataPrefix(key);
+  resolveFast("verified");
+  await request;
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(fullCount, 0);
+});
+
+test("replacing a seed with an equal value still supersedes its pending verification", async () => {
+  const key = `product:/equal-reseed-${Date.now()}/`;
+  seedIncrementalData(key, "same");
+  let resolveFast!: (value: string) => void;
+  const request = refreshIncrementalData(key, async () => "old-full",
+    () => new Promise<string>((resolve) => { resolveFast = resolve; }), 5);
+  seedIncrementalData(key, "same");
+  resolveFast("same");
+  await request;
+  let calls = 0;
+  await refreshIncrementalData(key, async () => "new-full", async () => { calls += 1; return "new-verified"; }, 5);
+  assert.equal(calls, 1);
+  invalidateIncrementalDataPrefix(key);
+});
+
+test("reseeding supersedes an already-running deferred full refresh", async () => {
+  const dom = new JSDOM('<div id="root"></div>', { url: "https://storefront.test/" });
+  Object.assign(globalThis, {
+    document: dom.window.document, window: dom.window, localStorage: dom.window.localStorage,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const React = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const key = `product:/reseed-fast-${Date.now()}/`;
+  seedIncrementalData(key, "seed");
+  let resolveFull!: (value: string) => void;
+  let markStarted!: () => void;
+  const started = new Promise<void>((resolve) => { markStarted = resolve; });
+  function Probe() {
+    const state = useIncrementalData(key, () => {
+      markStarted();
+      return new Promise<string>((done) => { resolveFull = done; });
+    }, true, { refreshSeedImmediately: true, refreshCached: async () => "verified", backgroundRefreshDelayMs: 1 });
+    return React.createElement("span", null, state.data);
+  }
+  const root = createRoot(document.querySelector("#root")!);
+  await React.act(async () => { root.render(React.createElement(Probe)); await Promise.resolve(); });
+  await started;
+  seedIncrementalData(key, "replacement");
+  await React.act(async () => { resolveFull("old-full"); await new Promise((resolve) => setTimeout(resolve, 10)); });
+  assert.equal(await prefetchIncrementalData(key, async () => "unexpected"), "replacement");
   await React.act(async () => root.unmount());
   dom.window.close();
 });

@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { splitInlineHydrationSeeds } from "../src/lib/inlineHydrationSeeds.mjs";
 import { replaceSiteIconLinks, renderSiteIconLinks, selfHostSiteIcon } from "./site-icon.mjs";
 import { runWithConcurrency } from "./concurrency.mjs";
+import { optionalSvgDimensions, shouldRetryIsolatedRoutes } from "./prerender-resilience.mjs";
 import {
   NOT_FOUND_ASSET_RULES,
   cmsNotFoundRouteRules,
@@ -1320,14 +1321,14 @@ async function discoverStandardWordPressRoutes({
       "WPGraphQL standard route discovery",
     );
   } catch (error) {
-    if (
-      !(error instanceof Error)
-      || !/WPGraphQL standard route discovery failed with status 500/.test(error.message)
-    ) {
+    if (!shouldRetryIsolatedRoutes(error)) {
       throw error;
     }
+    if (graphqlTransportFailure?.operationLabel === "WPGraphQL standard route discovery") {
+      graphqlTransportFailure = null;
+    }
     console.warn(
-      "[prerender] Combined core route discovery failed; retrying isolated WordPress connections.",
+      `[prerender] Combined core route discovery failed; retrying isolated WordPress connections: ${error.message}`,
     );
     return discoverCoreRouteNodesIndividually({
       multilingual,
@@ -1640,7 +1641,7 @@ const svgIntrinsicSizeCache = new Map();
 async function resolveSvgIntrinsicSize(source) {
   if (svgIntrinsicSizeCache.has(source)) return svgIntrinsicSizeCache.get(source);
 
-  const pendingSize = (async () => {
+  const pendingSize = optionalSvgDimensions(async () => {
     let mediaUrl;
     try {
       mediaUrl = new URL(source);
@@ -1676,7 +1677,7 @@ async function resolveSvgIntrinsicSize(source) {
     const height = Number(viewBox[3]);
     if (!(width > 0 && height > 0)) throw new Error(`SVG metadata has invalid intrinsic dimensions: ${mediaUrl}`);
     return { width, height };
-  })();
+  }, source);
 
   svgIntrinsicSizeCache.set(source, pendingSize);
   return pendingSize;

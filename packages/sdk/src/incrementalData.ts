@@ -5,6 +5,7 @@ import {
   type ContentRevisionV1,
   type StorefrontHydrationPayloadV1,
 } from "@funky/shared";
+import { recordTiming, timingStart } from "./performanceTiming.ts";
 
 /** Client-side freshness layer for the generated Vite storefront.
  *
@@ -32,6 +33,11 @@ export type IncrementalDataState<T> = {
 
 const memoryCache = new Map<string, unknown>();
 const inFlightRequests = new Map<string, Promise<unknown>>();
+const backgroundRefreshes = new Map<string, ReturnType<typeof setTimeout>>();
+const refreshSubscribers = new Map<string, Set<(value: unknown) => void>>();
+const recentVerifiedData = new Map<string, { value: unknown; at: number }>();
+const cacheGenerations = new Map<string, number>();
+const VERIFIED_PREFETCH_TTL_MS = 5_000;
 const artifactMetadata = new Map<string, ArtifactSeedMetadata>();
 const hydrationCachePrefixes = [
   "artifact-route:v1:",
@@ -153,6 +159,15 @@ function readCache<T>(storageKey: string): T | null {
   return (memoryCache.get(storageKey) as T | undefined) ?? readPersistedCache<T>(storageKey);
 }
 
+function supersedePendingRefresh(storageKey: string): void {
+  cacheGenerations.set(storageKey, (cacheGenerations.get(storageKey) ?? 0) + 1);
+  const timer = backgroundRefreshes.get(storageKey);
+  if (timer !== undefined) clearTimeout(timer);
+  backgroundRefreshes.delete(storageKey);
+  recentVerifiedData.delete(storageKey);
+  inFlightRequests.delete(storageKey);
+}
+
 function artifactRevisionEndpoint(): string | null {
   if (typeof document === "undefined") return null;
   return document.querySelector<HTMLMetaElement>(
@@ -192,12 +207,22 @@ export function preloadIncrementalData<T>(cacheKey: string, fetcher: () => Promi
 
 export function seedIncrementalData<T>(cacheKey: string, value: T): void {
   const storageKey = storageKeyFor(cacheKey);
+  supersedePendingRefresh(storageKey);
   clearArtifactMetadata(storageKey);
   memoryCache.set(storageKey, value);
 }
 
 export function invalidateIncrementalDataPrefix(cacheKeyPrefix: string): void {
   const storagePrefix = storageKeyFor(cacheKeyPrefix);
+  const affected = new Set([
+    ...memoryCache.keys(), ...inFlightRequests.keys(), ...backgroundRefreshes.keys(),
+    ...recentVerifiedData.keys(), ...cacheGenerations.keys(),
+  ]);
+  for (const key of affected) {
+    if (key.startsWith(storagePrefix)) {
+      cacheGenerations.set(key, (cacheGenerations.get(key) ?? 0) + 1);
+    }
+  }
   for (const key of memoryCache.keys()) {
     if (key.startsWith(storagePrefix)) memoryCache.delete(key);
   }
@@ -206,6 +231,15 @@ export function invalidateIncrementalDataPrefix(cacheKeyPrefix: string): void {
   }
   for (const key of inFlightRequests.keys()) {
     if (key.startsWith(storagePrefix)) inFlightRequests.delete(key);
+  }
+  for (const [key, timer] of backgroundRefreshes) {
+    if (key.startsWith(storagePrefix)) {
+      clearTimeout(timer);
+      backgroundRefreshes.delete(key);
+    }
+  }
+  for (const key of recentVerifiedData.keys()) {
+    if (key.startsWith(storagePrefix)) recentVerifiedData.delete(key);
   }
   if (typeof window === "undefined") return;
   try {
@@ -235,6 +269,7 @@ export function seedStorefrontHydration(input: unknown): StorefrontHydrationPayl
       || entry.cacheKey === "wordpress-theme-styles:v5";
     if (!compatible) continue;
     const storageKey = storageKeyFor(entry.cacheKey);
+    supersedePendingRefresh(storageKey);
     memoryCache.set(storageKey, entry.value);
     writePersistedCache(storageKey, entry.value);
     writeArtifactMetadata(storageKey, {
@@ -249,6 +284,73 @@ export function seedStorefrontHydration(input: unknown): StorefrontHydrationPayl
 export function prefetchIncrementalData<T>(cacheKey: string, fetcher: () => Promise<T>): Promise<T> {
   const cached = readCache<T>(storageKeyFor(cacheKey));
   return cached === null ? preloadIncrementalData(cacheKey, fetcher) : Promise.resolve(cached);
+}
+
+function scheduleBackgroundRefresh<T>(cacheKey: string, fetcher: () => Promise<T>, delayMs: number): void {
+  const storageKey = storageKeyFor(cacheKey);
+  if (backgroundRefreshes.has(storageKey)) return;
+  const generation = cacheGenerations.get(storageKey) ?? 0;
+  const timer = setTimeout(() => {
+    if (backgroundRefreshes.get(storageKey) !== timer) return;
+    backgroundRefreshes.delete(storageKey);
+    if (!refreshSubscribers.get(storageKey)?.size) {
+      recentVerifiedData.delete(storageKey);
+      return;
+    }
+    void preloadIncrementalData(cacheKey, fetcher).then((full) => {
+      if ((cacheGenerations.get(storageKey) ?? 0) !== generation || readCache<T>(storageKey) !== full) return;
+      recentVerifiedData.delete(storageKey);
+      refreshSubscribers.get(storageKey)?.forEach((notify) => notify(full));
+    }).catch((error: unknown) => {
+      console.warn("Background content refresh failed; retaining live commerce data.", error);
+    });
+  }, delayMs);
+  backgroundRefreshes.set(storageKey, timer);
+}
+
+export function refreshIncrementalData<T>(
+  cacheKey: string,
+  fetcher: () => Promise<T>,
+  refreshCached: (cached: T) => Promise<T | null>,
+  backgroundRefreshDelayMs = 10_000,
+): Promise<T> {
+  const storageKey = storageKeyFor(cacheKey);
+  const cached = readCache<T>(storageKey);
+  const generation = cacheGenerations.get(storageKey) ?? 0;
+  const recent = recentVerifiedData.get(storageKey);
+  if (recent && cached === recent.value && Date.now() - recent.at < VERIFIED_PREFETCH_TTL_MS) {
+    return Promise.resolve(cached as T);
+  }
+  let usedFast = false;
+  return preloadIncrementalData(cacheKey, async () => {
+    if (cached !== null) {
+      const fastStart = timingStart();
+      try {
+        const fast = await refreshCached(cached);
+        if (fast !== null) {
+          recordTiming("storefront:commerce-lightweight-refresh", fastStart);
+          usedFast = true;
+          return fast;
+        }
+      } catch (error) {
+        console.warn("Lightweight refresh failed; using the full content loader.", error);
+      }
+      recordTiming("storefront:commerce-lightweight-fallback", fastStart);
+      const fallbackStart = timingStart();
+      try {
+        return await fetcher();
+      } finally {
+        recordTiming("storefront:commerce-full-fallback", fallbackStart);
+      }
+    }
+    return fetcher();
+  }).then((result) => {
+    if (usedFast && (cacheGenerations.get(storageKey) ?? 0) === generation && readCache<T>(storageKey) === result) {
+      recentVerifiedData.set(storageKey, { value: result, at: Date.now() });
+      scheduleBackgroundRefresh(cacheKey, fetcher, backgroundRefreshDelayMs);
+    }
+    return result;
+  });
 }
 
 type KeyedIncrementalDataState<T> = IncrementalDataState<T> & {
@@ -340,13 +442,19 @@ export function useIncrementalData<T>(
   cacheKey: string,
   fetcher: () => Promise<T>,
   enabled = true,
-  options?: { refreshSeedImmediately?: boolean },
+  options?: {
+    refreshSeedImmediately?: boolean;
+    refreshCached?: (cached: T) => Promise<T | null>;
+    backgroundRefreshDelayMs?: number;
+  },
 ): IncrementalDataState<T> {
   const refreshSeedImmediately = options?.refreshSeedImmediately === true;
   const storageKey = storageKeyFor(cacheKey);
   const [state, setState] = useState<KeyedIncrementalDataState<T>>(() => initialState<T>(storageKey, refreshSeedImmediately));
   const fetcherRef = useRef(fetcher);
   fetcherRef.current = fetcher;
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
   const currentState = state.storageKey === storageKey ? state : initialState<T>(storageKey, refreshSeedImmediately);
 
   useEffect(() => {
@@ -365,6 +473,17 @@ export function useIncrementalData<T>(
       };
     }
     const metadata = cached === null ? null : readArtifactMetadata(storageKey);
+    const fetchFull = fetcherRef.current;
+    const refreshCached = optionsRef.current?.refreshCached;
+    const backgroundDelay = optionsRef.current?.backgroundRefreshDelayMs;
+    const subscribers = refreshSubscribers.get(storageKey) ?? new Set<(value: unknown) => void>();
+    const onBackgroundRefresh = (value: unknown) => {
+      if (!cancelled) setState({
+        storageKey, data: value as T, isLoading: false, isRevalidating: false, error: null,
+      });
+    };
+    subscribers.add(onBackgroundRefresh);
+    refreshSubscribers.set(storageKey, subscribers);
     const trustedAndCurrent = isTrustedSeed(metadata) && !refreshSeedImmediately;
     setState({
       storageKey,
@@ -385,7 +504,9 @@ export function useIncrementalData<T>(
         }
         if (cancelled) return cached;
       }
-      return preloadIncrementalData(cacheKey, fetcherRef.current);
+      return refreshCached
+        ? refreshIncrementalData(cacheKey, fetchFull, refreshCached, backgroundDelay)
+        : preloadIncrementalData(cacheKey, fetchFull);
     };
 
     refresh()
@@ -412,6 +533,8 @@ export function useIncrementalData<T>(
 
     return () => {
       cancelled = true;
+      subscribers.delete(onBackgroundRefresh);
+      if (subscribers.size === 0) refreshSubscribers.delete(storageKey);
     };
     // Re-runs only when the query identity changes — `fetcherRef` keeps the latest
     // closure available without retriggering the effect on every render.

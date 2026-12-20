@@ -494,8 +494,8 @@ export function ProductCard({
         <h3
           className={
             variant === "editorial"
-              ? "m-0 line-clamp-2 h-[3.25rem] break-words font-display text-lg font-semibold leading-6 text-zinc-900 dark:text-zinc-100"
-              : "m-0 line-clamp-2 h-[3.25rem] break-words text-base font-semibold leading-6 text-zinc-900 dark:text-zinc-100"
+              ? "sf-product-card-title m-0 line-clamp-2 h-[3.25rem] break-words font-display text-lg font-semibold leading-6 text-zinc-900 dark:text-zinc-100"
+              : "sf-product-card-title m-0 line-clamp-2 h-[3.25rem] break-words text-base font-semibold leading-6 text-zinc-900 dark:text-zinc-100"
           }
         >
           {product.href ? (

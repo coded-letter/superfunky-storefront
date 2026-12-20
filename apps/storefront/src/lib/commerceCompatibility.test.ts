@@ -111,7 +111,7 @@ test("successful GraphQL archives survive optional Store API enrichment failures
   const source = readFileSync(new URL("./commerce.ts", import.meta.url), "utf8");
   assert.match(
     source,
-    /let storeApiArchive: CmsProductArchive \| null = null;[\s\S]*try \{[\s\S]*getStoreApiProductArchive\([\s\S]*catch \(error\) \{[\s\S]*preserving the GraphQL archive/,
+    /const archivePages = fetchArchiveNodesInBatches[\s\S]*const enrichment = getStoreApiProductArchive\([\s\S]*ok: false as const[\s\S]*Promise\.all\(\[[\s\S]*archivePages,[\s\S]*enrichment,[\s\S]*preserving the GraphQL archive/,
   );
   assert.match(source, /if \(!initialData\?\.archive[\s\S]*return getStoreApiProductArchive/);
 });

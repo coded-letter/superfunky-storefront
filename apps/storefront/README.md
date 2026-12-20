@@ -146,11 +146,41 @@ freshness metadata. If the artifact revision check fails, the storefront logs th
 failure and attempts a live refresh instead. Prefix invalidation also prevents
 older in-flight requests from repopulating the shared cache; callers already waiting
 on those requests can still receive their original responses.
-Product-detail pages retain cached descriptions and images while refreshing, but
-wait for live data before showing price, stock, or purchase controls. If the refresh
-fails, the page reports the error instead of using cached prices or stock for purchasing.
-Product taxonomy archives likewise show saved names and images while refreshing, without
-cached prices or purchase controls. Newly generated WordPress product and archive artifact
+Product-detail pages and product taxonomy archives show saved prices while refreshing,
+without claiming that a price has changed before it is checked. They wait for live data
+before showing stock or enabling purchase controls; refresh failures are shown explicitly.
+When both the saved and verified values include a comparable positive numeric price for
+the same simple product, a changed price is announced on the page or archive. The
+notice is intentionally omitted for variable products, missing prices, and product
+currency overrides, where a saved and current displayed price cannot be compared safely.
+It is not persisted and may be missed if prefetch completed before the page mounted.
+For a matching cached simple product, a small interactive GraphQL query verifies
+identity, price, stock, price behavior and currency overrides before enabling its
+controls. Archives with up to 24 cached simple products verify their taxonomy identity,
+complete membership and card data together in one bounded query; a mismatch falls back
+to the full archive loader. Commerce route prefetch shares this verification with the
+page and can reuse a matching result for five seconds. The full product or archive refresh follows after ten seconds
+to update descriptions, recommendations and archive membership; recommendations are
+withheld until that refresh succeeds. Its shared scheduling notifies all mounted
+consumers and skips speculative full loads when no consumer remains. Missing fields, mismatched identities, unsupported
+types, oversized archives and GraphQL errors fall back to the full loader. Without a
+valid seed, or on slower backends, purchase controls still require a network round trip.
+The full refresh is not skipped based on artifact revisions, which do not yet establish
+an authoritative content snapshot.
+Product-detail and archive GraphQL requests take priority over queued background
+requests in the browser, without increasing the concurrency limit. Archive GraphQL
+pagination and Store API enrichment also run concurrently after the term is resolved.
+Browser Performance measures expose the most recent anonymous GraphQL queue wait,
+lightweight refresh or rejection, full fallback, and commerce control verification as
+`storefront:graphql-queue-wait`, `storefront:commerce-lightweight-refresh`,
+`storefront:commerce-lightweight-fallback`, `storefront:commerce-full-fallback`, and
+`storefront:commerce-controls-verified`. Verification timing starts when the page
+component renders; it does not include work completed by an earlier prefetch and does
+not imply an out-of-stock item is purchasable. Measures are not sent to analytics.
+External static hydration assets have a two-second startup budget and a separate
+15-second fetch deadline. Assets that arrive after the startup budget do not overwrite
+newer runtime data; the application continues with inline seeds and live loading.
+Newly generated WordPress product and archive artifact
 HTML also omits visible snapshot prices and availability. Product structured-data offers
 remain build-time snapshots for SEO and can be stale until the next generation.
 Confirmed missing pages, posts, products, archives, and profiles use the localized CMS
