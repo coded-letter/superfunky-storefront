@@ -149,8 +149,10 @@ on those requests can still receive their original responses.
 Product-detail pages and product taxonomy archives keep the saved presentation, including
 prices, stock and the normal product grid, while refreshing, without claiming that a price
 has changed before it is checked. Stock and prices shown during this period are snapshots;
-purchase and external-product actions remain disabled until live verification succeeds.
-Missing prices cannot be added to the cart, and refresh failures are shown explicitly.
+purchase and external-product actions remain usable while refresh runs. Missing prices
+cannot be added to the cart, and refresh failures are shown explicitly. WooCommerce
+revalidates the cart for checkout; the customer must review and resubmit if the
+displayed checkout prices or totals differ from the current backend cart.
 When both the saved and verified values include a comparable positive numeric price for
 the same simple product, a changed price is announced on the page or archive. The
 notice is intentionally omitted for variable products, missing prices, and product
@@ -161,12 +163,13 @@ identity, price, stock, price behavior and currency overrides before enabling it
 controls. Archives with up to 24 cached simple products verify their taxonomy identity,
 complete membership and card data together in one bounded query; a mismatch falls back
 to the full archive loader. Commerce route prefetch shares this verification with the
-page and can reuse a matching result for five seconds. The full product or archive refresh follows after ten seconds
+page and can reuse a matching result for five minutes. Active product and archive pages
+refresh again at five-minute intervals. The full product or archive refresh follows after ten seconds
 to update descriptions, recommendations and archive membership; recommendations are
 withheld until that refresh succeeds. Its shared scheduling notifies all mounted
 consumers and skips speculative full loads when no consumer remains. Missing fields, mismatched identities, unsupported
 types, oversized archives and GraphQL errors fall back to the full loader. Without a
-valid seed, or on slower backends, purchase controls still require a network round trip.
+valid seed, a cold page still requires a network round trip to load its product data.
 The full refresh is not skipped based on artifact revisions, which do not yet establish
 an authoritative content snapshot.
 Product-detail and archive GraphQL requests take priority over queued background

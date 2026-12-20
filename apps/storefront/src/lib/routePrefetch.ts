@@ -9,6 +9,7 @@ import { backendPostUriFromStorefrontPath } from "./postRoutePaths.mjs";
 import { productRouteIdentifier } from "./productRoutes";
 import { artifactRouteHydrationEnabled, warmStorefrontDocument } from "./storefrontDocumentWarmup";
 import { postTaxonomyArchiveCacheKey, resolvePostTaxonomyArchiveIdentifier, resolveTaxonomyArchiveIdentifier } from "./taxonomyRoutes";
+import { COMMERCE_REFRESH_INTERVAL_MS } from "./commerceRefreshPolicy";
 
 function commerceTaxonomyForPath(pathname: string, languageCodes: readonly string[]): CommerceTaxonomy | null {
   const segments = pathname.split("/").filter(Boolean);
@@ -95,6 +96,8 @@ export async function prefetchStorefrontRoute(
       (cached) => cached ? refreshSimpleArchiveSnapshot(cached, undefined, {
         taxonomy, ...identifier, languageCode,
       }) : Promise.resolve(null),
+      undefined,
+      COMMERCE_REFRESH_INTERVAL_MS,
     );
     return;
   }
@@ -132,6 +135,8 @@ export async function prefetchStorefrontRoute(
       `product:${identifier}`,
       () => getProductByUriOrSlug(identifier, languageCode),
       (cached) => cached ? refreshSimpleProductSnapshot(cached, identifier, languageCode) : Promise.resolve(null),
+      undefined,
+      COMMERCE_REFRESH_INTERVAL_MS,
     );
     return;
   }
@@ -168,6 +173,8 @@ export async function prefetchStorefrontRoute(
       `product:${identifier}`,
       () => getProductByUriOrSlug(identifier, languageCode),
       (cached) => cached ? refreshSimpleProductSnapshot(cached, identifier, languageCode) : Promise.resolve(null),
+      undefined,
+      COMMERCE_REFRESH_INTERVAL_MS,
     );
   }
 }

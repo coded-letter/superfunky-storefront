@@ -180,8 +180,11 @@ export function useCheckoutCart(
     };
   }, [addressKey, cartRevision]);
 
-  const adoptCart = useCallback((cart: StoreApiCart) => {
-    setState((previous) => ({ ...previous, cart, loading: false, error: null }));
+  const adoptCart = useCallback((cart: StoreApiCart, verifiedRevision?: string) => {
+    setState((previous) => ({
+      ...previous, cart, loading: false, error: null,
+      syncedCartRevision: verifiedRevision ?? previous.syncedCartRevision,
+    }));
   }, []);
 
   const selectMethod = useCallback(async (packageId: number, rateId: string) => {

@@ -7,6 +7,7 @@ import { StandaloneApplicationNotice, useApplicationShortcode, useEmbeddedApplic
 import { saveCheckoutEmail, saveNewsletterEmail, useAbandonedCartPublicConfig, useAbandonedCartTracking } from "../lib/abandonedCart";
 import { isAbandonedCartFeatureAvailable } from "../lib/abandonedCartConfig";
 import { syncCartToBackend } from "../lib/backendCart";
+import { checkoutCartPricesMatch } from "../lib/checkoutCartComparison";
 import { checkoutApplyCoupon, checkoutRemoveCoupon, DEFAULT_FREE_SHIPPING_METHOD, isDigitalOnlyCart, mapShippingOptionsToDisplayMethods, resolveFreeShippingThreshold, type DisplayShippingMethod, useCheckoutCart } from "../lib/checkout";
 import { isCheckoutPaymentMethodAvailable } from "../lib/checkoutPaymentAvailability";
 import { isBackendConfigured } from "@funky/sdk";
@@ -411,7 +412,6 @@ export function CheckoutMockupPage() {
     coupons: backendCoupons,
     loading: shippingLoading,
     error: shippingError,
-    syncedCartRevision,
     adoptCart: adoptCheckoutCart,
     selectMethod: selectCheckoutShippingMethod,
   } = useCheckoutCart(billingStoreAddress, deliveryStoreAddress, cartRevision, items);
@@ -730,13 +730,17 @@ export function CheckoutMockupPage() {
     const requireAuthenticatedUser = isLoggedIn;
 
     setOrderSubmitting(true);
-    if (syncedCartRevision !== cartRevision) {
-      const syncResult = await syncCartToBackend(items, { verifyForCheckout: true });
-      if (!syncResult.ok) {
-        setOrderSubmitting(false);
-        setOrderError(syncResult.error);
-        return;
-      }
+    const syncResult = await syncCartToBackend(items, { verifyForCheckout: true, ignoreSuspension: true });
+    if (!syncResult.ok || !syncResult.cart) {
+      setOrderSubmitting(false);
+      setOrderError(syncResult.ok ? t("checkout.payment.unavailable_backend") : syncResult.error);
+      return;
+    }
+    if (!checkoutCartPricesMatch(checkoutCart, syncResult.cart)) {
+      adoptCheckoutCart(syncResult.cart, cartRevision);
+      setOrderSubmitting(false);
+      setOrderError(t("product.price_changed"));
+      return;
     }
 
     let stripePaymentMethodId: string | undefined;

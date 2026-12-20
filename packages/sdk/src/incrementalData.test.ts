@@ -391,6 +391,68 @@ test("recent prefetch avoids duplicate verification and does not fetch full cont
   dom.window.close();
 });
 
+test("commerce verification is reused during the configured interval and refreshed after it", async () => {
+  const key = `product:/interval-${Date.now()}/`;
+  seedIncrementalData(key, "saved");
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  let calls = 0;
+  const verify = async () => `verified-${++calls}`;
+  try {
+    assert.equal(await refreshIncrementalData(key, async () => "full", verify, 60_000, 300_000), "verified-1");
+    now += 299_999;
+    seedStorefrontHydration({
+      schemaVersion: 1, shellVersion: "shell-test", contentRevision: 0,
+      generatedAt: new Date(now).toISOString(), expiresAt: new Date(now + 60_000).toISOString(),
+      entries: [{ cacheKey: key, value: "older-build-seed", dependencies: ["product:1"] }],
+    });
+    assert.equal(await refreshIncrementalData(key, async () => "full", verify, 60_000, 300_000), "verified-1");
+    assert.equal(calls, 1);
+    now += 1;
+    assert.equal(await refreshIncrementalData(key, async () => "full", verify, 60_000, 300_000), "verified-2");
+    assert.equal(calls, 2);
+  } finally {
+    Date.now = realNow;
+    invalidateIncrementalDataPrefix(key);
+  }
+});
+
+test("active commerce views refresh in the background without setting a loading state", async () => {
+  const dom = new JSDOM('<div id="root"></div>', { url: "https://storefront.test/" });
+  Object.assign(globalThis, {
+    document: dom.window.document, window: dom.window, localStorage: dom.window.localStorage,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const React = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const key = `product:/active-interval-${Date.now()}/`;
+  seedIncrementalData(key, "saved");
+  let calls = 0;
+  let complete!: (value: string) => void;
+  const verify = async () => ++calls === 1 ? "verified" : new Promise<string>((resolve) => { complete = resolve; });
+  function Probe() {
+    const state = useIncrementalData(key, async () => "full", true, {
+      refreshSeedImmediately: true, refreshCached: verify, refreshIntervalMs: 30, backgroundRefreshDelayMs: 60_000,
+    });
+    return React.createElement("span", null, `${state.data}:${state.isRevalidating}`);
+  }
+  const root = createRoot(document.querySelector("#root")!);
+  try {
+    await React.act(async () => { root.render(React.createElement(Probe)); await Promise.resolve(); });
+    assert.equal(document.querySelector("span")?.textContent, "verified:false");
+    await React.act(async () => { await new Promise((resolve) => setTimeout(resolve, 40)); });
+    assert.equal(calls, 2);
+    assert.equal(document.querySelector("span")?.textContent, "verified:false");
+    await React.act(async () => { complete("updated"); await Promise.resolve(); });
+    assert.equal(document.querySelector("span")?.textContent, "updated:false");
+  } finally {
+    await React.act(async () => root.unmount());
+    invalidateIncrementalDataPrefix(key);
+    dom.window.close();
+  }
+});
+
 test("invalidating a pending lightweight refresh prevents its deferred full request", async () => {
   const key = `product:/invalid-fast-${Date.now()}/`;
   seedIncrementalData(key, "seed");
