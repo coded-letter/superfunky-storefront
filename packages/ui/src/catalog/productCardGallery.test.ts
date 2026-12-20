@@ -5,6 +5,7 @@ import test from "node:test";
 const productCard = readFileSync(new URL("./ProductCard.tsx", import.meta.url), "utf8");
 const productGallery = readFileSync(new URL("./ProductGallery.tsx", import.meta.url), "utf8");
 const productImageLightbox = readFileSync(new URL("./ProductImageLightbox.tsx", import.meta.url), "utf8");
+const quickView = readFileSync(new URL("./ProductQuickViewModal.tsx", import.meta.url), "utf8");
 
 test("product card galleries scroll fixed square thumbnails without compressing them", () => {
   assert.match(productCard, /snap-x snap-mandatory gap-1\.5 overflow-x-auto overscroll-x-contain/);
@@ -15,6 +16,17 @@ test("product card galleries scroll fixed square thumbnails without compressing 
 test("all card variants use the shared two-line title", () => {
   assert.equal((productCard.match(/sf-product-card-title/g) || []).length, 2);
   assert.match(productCard, /line-clamp-2/);
+});
+
+test("cached cards and their quick view gate purchase actions until verified", () => {
+  assert.match(productCard, /if \(!allowPurchaseActions\) return/);
+  assert.match(productCard, /disabled=\{!allowPurchaseActions \|\| isAtStockLimit\}/);
+  assert.match(productCard, /<ProductQuickViewModal product=\{product\} allowPurchaseActions=\{allowPurchaseActions\}/);
+  assert.match(productCard, /selectedVariation \? selectedVariation\.priceAmount : product\.priceAmount/);
+  assert.match(productCard, /priceRangeLabel: selectedVariation \? undefined : convertedRangeLabel/);
+  assert.match(productCard, /variationPriceAmounts: selectedVariation \? \[\] : variationAmounts/);
+  assert.match(quickView, /disabled=\{!allowPurchaseActions \|\| isAtStockLimit \|\| product\.inStock === false\}/);
+  assert.match(quickView, /if \(!allowPurchaseActions \|\| isAtStockLimit \|\| product\.inStock === false \|\| !hasPrice\) return/);
 });
 
 test("product gallery and lightbox preserve full image aspect ratios", () => {

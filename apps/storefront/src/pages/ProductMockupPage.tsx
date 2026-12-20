@@ -148,14 +148,15 @@ function ProductTemplate({ product, liveReady, refreshError, priceChanged }: { p
   useEffect(() => {
     setQuantity((current) => Math.min(current, Math.max(1, remainingStock ?? current)));
   }, [remainingStock]);
-  const priceAmount = selectedVariation?.priceAmount ?? product.card.priceAmount;
-  const price = formatProductPrice(priceAmount) ?? selectedVariation?.priceLabel ?? product.card.priceLabel;
+  const priceAmount = selectedVariation ? selectedVariation.priceAmount : product.card.priceAmount;
+  const price = formatProductPrice(priceAmount) ?? (selectedVariation ? selectedVariation.priceLabel : product.card.priceLabel);
   // External and grouped products always resolve their own price/link presentation,
   // so the inquiry-vs-free resolution only applies to simple and variable products.
   const priceMode = !isExternal && !isGrouped
     ? resolveProductPriceMode(priceAmount, product.priceBehavior, productPresentation.noPriceBehavior)
     : "purchase";
   const isInquiry = priceMode === "inquiry";
+  const missingPurchasePrice = !isExternal && !isGrouped && priceAmount === undefined;
   const inquiryHeading = productPresentation.inquiryHeading === "Product inquiry"
     ? t("inquiry.heading")
     : productPresentation.inquiryHeading;
@@ -219,7 +220,7 @@ function ProductTemplate({ product, liveReady, refreshError, priceChanged }: { p
   };
 
   const addToCart = () => {
-    if (!liveReady || !canPurchase || isExternal || isGrouped) return;
+    if (!liveReady || !canPurchase || isInquiry || missingPurchasePrice || isExternal || isGrouped) return;
     const variantLabel = Object.values(selectedOptions).filter(Boolean).join(" / ") || undefined;
     addItem(
       {
@@ -283,7 +284,7 @@ function ProductTemplate({ product, liveReady, refreshError, priceChanged }: { p
         summary={(
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-6">
           <div className="flex flex-wrap items-center gap-2">
-            {liveReady && badgeLabel ? (
+            {badgeLabel ? (
               <span
                 className="rounded-full bg-rose-100 px-3 py-1 text-xs font-semibold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
                 title={discountPercent !== null ? `${discountPercent}% off` : undefined}
@@ -291,9 +292,9 @@ function ProductTemplate({ product, liveReady, refreshError, priceChanged }: { p
                 {badgeLabel}
               </span>
             ) : null}
-            {liveReady ? <span className={`text-xs font-semibold uppercase tracking-[0.16em] ${canPurchase ? "text-emerald-600" : "text-rose-500"}`}>
+            <span className={`text-xs font-semibold uppercase tracking-[0.16em] ${canPurchase ? "text-emerald-600" : "text-rose-500"}`}>
               {canPurchase ? t("product.in_stock") : t("product.out_of_stock")}
-            </span> : null}
+            </span>
           </div>
 
           <div className="grid gap-3">
@@ -314,20 +315,7 @@ function ProductTemplate({ product, liveReady, refreshError, priceChanged }: { p
               initialSummary={product.card.engagementRating}
             />
             <div className="flex flex-wrap items-baseline gap-2">
-              {!liveReady ? (
-                <>
-                  {!isInquiry && (isVariable ? product.card.priceRangeLabel || product.card.priceLabel : price) ? (
-                    <p className="m-0 text-2xl font-bold text-zinc-950 dark:text-zinc-50">
-                      {isVariable ? product.card.priceRangeLabel || product.card.priceLabel : price}
-                    </p>
-                  ) : null}
-                  {refreshError ? (
-                    <p role="status" className="m-0 text-sm text-zinc-500 dark:text-zinc-400">
-                      {t("product.unavailable")}: {refreshError.message}
-                    </p>
-                  ) : null}
-                </>
-              ) : !isInquiry ? (
+              {!isInquiry ? (
                 <>
                   <p className="m-0 text-2xl font-bold text-zinc-950 dark:text-zinc-50">{price || t("product.price_unavailable")}</p>
                   {discountPercent !== null && regularPrice ? (
@@ -340,6 +328,11 @@ function ProductTemplate({ product, liveReady, refreshError, priceChanged }: { p
                 </p>
               )}
             </div>
+            {refreshError ? (
+              <p role="status" className="m-0 text-sm text-zinc-500 dark:text-zinc-400">
+                {t("product.unavailable")}: {refreshError.message}
+              </p>
+            ) : null}
             {priceChanged ? <p role="status" className="m-0 text-sm text-zinc-500 dark:text-zinc-400">{t("product.price_changed")}</p> : null}
           </div>
 
@@ -357,7 +350,7 @@ function ProductTemplate({ product, liveReady, refreshError, priceChanged }: { p
             />
           ) : null}
 
-          {liveReady ? product.variationOptions.map((option) => (
+          {product.variationOptions.map((option) => (
             <fieldset key={option.label} className="grid gap-2 border-0 p-0">
               <legend className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">{option.label}</legend>
               <div className="flex flex-wrap gap-2">
@@ -395,9 +388,9 @@ function ProductTemplate({ product, liveReady, refreshError, priceChanged }: { p
                 })}
               </div>
             </fieldset>
-          )) : null}
+          ))}
 
-          {!liveReady ? null : isInquiry ? (
+          {isInquiry ? (
             <div className="grid gap-3">
               <ProductInquiryForm
                 product={{ databaseId: product.databaseId, name: product.name, uri: product.uri, sku: product.sku || undefined }}
@@ -439,6 +432,8 @@ function ProductTemplate({ product, liveReady, refreshError, priceChanged }: { p
                   href={product.card.externalUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  aria-disabled={!liveReady}
+                  onClick={(event) => { if (!liveReady) event.preventDefault(); }}
                   className="self-end rounded-full bg-brand-600 px-6 py-3 text-sm font-semibold text-white no-underline hover:bg-brand-700"
                 >
                   {product.externalButtonText || t("product.buy_now")}
@@ -455,7 +450,7 @@ function ProductTemplate({ product, liveReady, refreshError, priceChanged }: { p
             ) : (
               <button
                 type="button"
-                disabled={!canPurchase || isGrouped || remainingStock === 0}
+                disabled={!liveReady || !canPurchase || missingPurchasePrice || isGrouped || remainingStock === 0}
                 onClick={addToCart}
                 className="self-end rounded-full bg-brand-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
               >

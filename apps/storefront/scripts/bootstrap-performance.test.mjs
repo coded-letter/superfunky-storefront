@@ -158,7 +158,8 @@ test("flagship static-first builds emit route-specific hydration for public cont
   assert.match(prerenderSource, /if \(writeHydrationAssets\(route\)\) \{/);
   assert.match(prerenderSource, /postTaxonomies\.has\(route\.type\)[\s\S]*?cacheKey: `content-node:v3:\$\{routeUri\}`/);
   assert.match(prerenderSource, /STATIC_CONTENT_REQUEST_COOLDOWN_MS = 250/);
-  assert.match(prerenderSource, /Static-first route seeding stopped after a backend timeout/);
+  assert.match(prerenderSource, /createSeedFailureBudget\(3\)/);
+  assert.match(prerenderSource, /Route seed timed out/);
   assert.match(prerenderSource, /artifactConfig\.delivery === "static-first" && isBackendTimeoutError\(error\)/);
   assert.match(prerenderSource, /artifactConfig\.delivery === "static-first"[\s\S]*24 \* 60 \* 60 \* 1_000/);
   assert.match(prerenderSource, /update\(`\$\{process\.env\.COMMIT_REF \|\| ""\}:\$\{process\.env\.DEPLOY_ID \|\| ""\}:\$\{generatedAt\}`\)/);

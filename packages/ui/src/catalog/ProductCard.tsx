@@ -183,7 +183,7 @@ export function ProductCard({
       ),
     [product.variations, selectedOptions],
   );
-  const selectedPriceAmount = selectedVariation?.priceAmount ?? product.priceAmount;
+  const selectedPriceAmount = selectedVariation ? selectedVariation.priceAmount : product.priceAmount;
   const selectedStockQuantity = selectedVariation?.stockQuantity ?? product.stockQuantity;
   const selectedBackordersAllowed = selectedVariation?.backordersAllowed ?? product.backordersAllowed;
   const selectedCartId = selectedVariation?.id || product.id;
@@ -191,7 +191,9 @@ export function ProductCard({
     && selectedStockQuantity != null
     && (items.find((item) => item.id === selectedCartId)?.quantity ?? 0) >= selectedStockQuantity;
   const selectedCompareAtPriceAmount = selectedVariation?.compareAtPriceAmount ?? product.compareAtPriceAmount;
-  const selectedPriceLabel = selectedPriceAmount !== undefined ? formatBaseAmount(selectedPriceAmount) : selectedVariation?.priceLabel || product.priceLabel;
+  const selectedPriceLabel = selectedPriceAmount !== undefined
+    ? formatBaseAmount(selectedPriceAmount)
+    : selectedVariation ? selectedVariation.priceLabel : product.priceLabel;
   const selectedCompareAtPriceLabel = selectedCompareAtPriceAmount !== undefined
     ? formatBaseAmount(selectedCompareAtPriceAmount)
     : selectedVariation?.compareAtPriceLabel || product.compareAtPriceLabel;
@@ -202,8 +204,8 @@ export function ProductCard({
   const hasPrice = hasProductCardPrice({
     priceAmount: selectedPriceAmount,
     priceLabel: selectedPriceLabel,
-    priceRangeLabel: convertedRangeLabel,
-    variationPriceAmounts: variationAmounts,
+    priceRangeLabel: selectedVariation ? undefined : convertedRangeLabel,
+    variationPriceAmounts: selectedVariation ? [] : variationAmounts,
   });
   const showLearnMore = shouldShowProductLearnMore(product, hasPrice);
 
@@ -263,6 +265,7 @@ export function ProductCard({
   };
 
   const handleAddToCart = () => {
+    if (!allowPurchaseActions) return;
     if (isAtStockLimit) return;
     if (!hasPrice || product.productType === "external" || product.productType === "grouped") return;
     if (product.inStock === false) {
@@ -390,7 +393,7 @@ export function ProductCard({
           </span>
         ) : null}
 
-        {!isSimple && allowPurchaseActions ? (
+        {!isSimple ? (
           <button
             type="button"
             aria-label={isWishlisted ? t("product.remove_wishlist") : t("product.add_wishlist")}
@@ -593,7 +596,11 @@ export function ProductCard({
               href={product.externalUrl}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={() => playAction("navigation")}
+              aria-disabled={!allowPurchaseActions}
+              onClick={(event) => {
+                if (!allowPurchaseActions) { event.preventDefault(); return; }
+                playAction("navigation");
+              }}
               className="flex flex-1 items-center justify-center gap-1.5 rounded-control bg-zinc-900 px-4 py-2.5 text-xs font-semibold text-white no-underline shadow-soft transition hover:-translate-y-0.5 hover:bg-brand-600 hover:shadow-glow active:translate-y-0 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-brand-400"
             >
               {ctaLabel}
@@ -611,7 +618,7 @@ export function ProductCard({
             <button
               type="button"
               onClick={handleAddToCart}
-              disabled={isAtStockLimit}
+              disabled={!allowPurchaseActions || isAtStockLimit}
               className="flex-1 rounded-control bg-zinc-900 px-4 py-2.5 text-xs font-semibold text-white shadow-soft transition hover:-translate-y-0.5 hover:bg-brand-600 hover:shadow-glow active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-brand-400"
             >
               {ctaLabel}
@@ -620,7 +627,7 @@ export function ProductCard({
         </div>
       ) : null}
 
-      {quickViewEnabled && isQuickViewOpen ? <ProductQuickViewModal product={product} onClose={() => setIsQuickViewOpen(false)} /> : null}
+      {quickViewEnabled && isQuickViewOpen ? <ProductQuickViewModal product={product} allowPurchaseActions={allowPurchaseActions} onClose={() => setIsQuickViewOpen(false)} /> : null}
     </article>
   );
 }
