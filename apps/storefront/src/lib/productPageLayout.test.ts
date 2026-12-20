@@ -6,13 +6,12 @@ import { normalizeProductPageLayout } from "../../../../packages/ui/src/state/pr
 const productPage = readFileSync(new URL("../pages/ProductMockupPage.tsx", import.meta.url), "utf8");
 const productArchive = readFileSync(new URL("../pages/ProductTaxonomyArchivePage.tsx", import.meta.url), "utf8");
 
-test("product archives show saved prices and withhold cached commerce controls", () => {
+test("product archives retain the same grid while saved commerce data is revalidated", () => {
   assert.match(productArchive, /refreshSeedImmediately: true/);
   assert.match(productArchive, /liveReady=\{!isRevalidating && !error\}/);
-  assert.match(productArchive, /!liveReady \? \([\s\S]*?archive\.products\.map[\s\S]*?\) : archive\.products\.length \? \([\s\S]*?<PaginableProductGrid/);
+  assert.match(productArchive, /archive\.products\.length \? \([\s\S]*?<PaginableProductGrid[\s\S]*?allowPurchaseActions=\{liveReady\}/);
   assert.match(productArchive, /error && !archive/);
   assert.doesNotMatch(productArchive, /product\.saved_price_notice/);
-  assert.match(productArchive, /product\.priceRangeLabel/);
 });
 
 test("product purchase controls wait for live product data and fail closed", () => {
@@ -20,8 +19,12 @@ test("product purchase controls wait for live product data and fail closed", () 
   assert.match(productPage, /refreshSimpleProductSnapshot\(cached, identifier, languageCode\)/);
   assert.match(productArchive, /refreshSimpleArchiveSnapshot\(cached, undefined,/);
   assert.match(productPage, /liveReady=\{!isRevalidating && !error\}/);
-  assert.match(productPage, /if \(!liveReady \|\| !canPurchase/);
-  assert.match(productPage, /\{!liveReady \? null : isInquiry \?/);
+  assert.match(productPage, /if \(!liveReady \|\| !canPurchase \|\| isInquiry/);
+  assert.match(productPage, /disabled=\{!liveReady \|\| !canPurchase/);
+  assert.match(productPage, /missingPurchasePrice = !isExternal && !isGrouped && priceAmount === undefined/);
+  assert.match(productPage, /disabled=\{!liveReady \|\| !canPurchase \|\| missingPurchasePrice/);
+  assert.match(productPage, /\{isInquiry \? \([\s\S]*?<ProductInquiryForm/);
+  assert.match(productPage, /\{product\.variationOptions\.map/);
   assert.match(productPage, /liveReady && isCrossSellStudio/);
   assert.match(productPage, /liveReady && productPageLayout === "studio" && showStudioRelatedProductsUnderMeta/);
   assert.match(productPage, /!liveReady \|\| \(productPageLayout === "studio"/);

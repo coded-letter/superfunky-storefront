@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { normalizeLanguagePath, PaginableProductGrid, Seo, useCurrency, useLanguage, useLayoutPreferences, useT } from "@funky/ui";
+import { normalizeLanguagePath, PaginableProductGrid, Seo, useLanguage, useLayoutPreferences, useT } from "@funky/ui";
 import { Breadcrumbs, seoBreadcrumbsToItems } from "../components/Breadcrumbs";
 import { ContentLoadingState } from "../components/ContentLoadingState";
 import { ArtifactCommercePreview } from "../components/ArtifactCommercePreview";
@@ -98,7 +98,6 @@ function ProductTaxonomyArchive({ archive, liveReady, refreshError, priceChanged
   priceChanged: boolean;
 }) {
   const t = useT();
-  const { formatBaseAmount } = useCurrency();
   const { configuredLanguageCodes, languageCode } = useLanguage();
   const {
     productArchiveHeroLayout: heroVariant,
@@ -201,33 +200,18 @@ function ProductTaxonomyArchive({ archive, liveReady, refreshError, priceChanged
       ) : null}
 
       {priceChanged ? <p role="status" className="m-0 text-sm text-zinc-500 dark:text-zinc-400">{t("product.price_changed")}</p> : null}
-      {!liveReady ? (
-        <section className="grid gap-4">
-          {refreshError ? (
-            <p role="status" className="m-0 text-sm text-zinc-500 dark:text-zinc-400">
-              {t("error.archive_unavailable")}: {refreshError.message}
-            </p>
-          ) : null}
-          <ul className="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
-            {archive.products.map((product) => (
-              <li key={product.id}>
-                <Link to={product.href || product.uri} className="grid gap-2 text-inherit no-underline">
-                  {product.imageUrl ? <img src={product.imageUrl} alt="" loading="lazy" className="aspect-square w-full rounded-2xl object-contain" /> : null}
-                  <span className="font-semibold">{product.name}</span>
-                  {product.priceRangeLabel || product.priceAmount !== undefined || product.priceLabel ? (
-                    <span>{product.priceRangeLabel || (product.priceAmount !== undefined ? formatBaseAmount(product.priceAmount) : product.priceLabel)}</span>
-                  ) : null}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : archive.products.length ? (
+      {refreshError ? (
+        <p role="status" className="m-0 text-sm text-zinc-500 dark:text-zinc-400">
+          {t("error.archive_unavailable")}: {refreshError.message}
+        </p>
+      ) : null}
+      {archive.products.length ? (
         <PaginableProductGrid
           title={title}
           products={archive.products}
           cardVariant={shopProductCardVariant}
           gridVariant="standard"
+          allowPurchaseActions={liveReady}
         />
       ) : (
         <section className="grid gap-3 rounded-3xl border border-dashed border-zinc-300 bg-zinc-50 p-10 text-center dark:border-zinc-700 dark:bg-zinc-900/40">

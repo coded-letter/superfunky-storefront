@@ -4,7 +4,13 @@ import { dirname, resolve } from "node:path";
 import { splitInlineHydrationSeeds } from "../src/lib/inlineHydrationSeeds.mjs";
 import { replaceSiteIconLinks, renderSiteIconLinks, selfHostSiteIcon } from "./site-icon.mjs";
 import { runWithConcurrency } from "./concurrency.mjs";
-import { optionalSvgDimensions, shouldRetryIsolatedRoutes } from "./prerender-resilience.mjs";
+import {
+createSeedFailureBudget,
+isBackendTransportTimeout,
+optionalSvgDimensions,
+shouldRetryIsolatedRoutes,
+shouldSkipOptionalRouteSeed,
+} from "./prerender-resilience.mjs";
 import {
   NOT_FOUND_ASSET_RULES,
   cmsNotFoundRouteRules,
@@ -764,9 +770,7 @@ let graphqlRequestQueue = Promise.resolve();
 let graphqlTransportFailure = null;
 
 function isBackendTimeoutError(error) {
-  return error?.name === "TimeoutError"
-    || error?.name === "AbortError"
-    || /timed out|aborted|circuit is open/i.test(error instanceof Error ? error.message : String(error));
+  return isBackendTransportTimeout(error);
 }
 
 async function withSerializedGraphqlRequest(run) {
@@ -3041,8 +3045,15 @@ async function buildStaticContentHydrationAssets(routes, languages, generatedAt)
       || postTaxonomies.has(type)
     ));
   const assets = new Map();
+  const failureBudget = createSeedFailureBudget(3);
+  const archiveFailureBudget = createSeedFailureBudget(3, console.warn, "archive");
 
   const seedRoute = async (route) => {
+    if (shouldSkipOptionalRouteSeed(
+      failureBudget.stopped,
+      archiveFailureBudget.stopped,
+      productTaxonomies.has(route.type) || postTaxonomies.has(route.type),
+    )) return;
     const languageCode = route.lang.toLowerCase();
     const backendLanguageCode = languageMap.get(languageCode) || languageCode.toUpperCase();
     const routeUri = route.path === "/" ? "/" : `${route.path.replace(/\/+$/, "")}/`;
@@ -3082,6 +3093,7 @@ async function buildStaticContentHydrationAssets(routes, languages, generatedAt)
       }
       if (value?.enrichmentIncomplete) {
         console.warn(`[hydration] Skipping incomplete archive seed for ${route.path}; runtime loading remains enabled.`);
+        archiveFailureBudget.failure();
         return;
       }
       if (cacheKey && value) {
@@ -3108,10 +3120,9 @@ async function buildStaticContentHydrationAssets(routes, languages, generatedAt)
       }
     } catch (error) {
       if (isBackendTimeoutError(error)) {
-        throw new Error(
-          `[hydration] Static-first route seeding stopped after a backend timeout on ${route.path}.`,
-          { cause: error },
-        );
+        console.warn(`[hydration] Route seed timed out for ${route.path}; runtime loading remains enabled.`, error);
+        failureBudget.failure();
+        return;
       }
       console.warn(
         `[hydration] Route seed unavailable for ${route.path}: ${error instanceof Error ? error.message : String(error)}`,

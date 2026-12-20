@@ -146,9 +146,11 @@ freshness metadata. If the artifact revision check fails, the storefront logs th
 failure and attempts a live refresh instead. Prefix invalidation also prevents
 older in-flight requests from repopulating the shared cache; callers already waiting
 on those requests can still receive their original responses.
-Product-detail pages and product taxonomy archives show saved prices while refreshing,
-without claiming that a price has changed before it is checked. They wait for live data
-before showing stock or enabling purchase controls; refresh failures are shown explicitly.
+Product-detail pages and product taxonomy archives keep the saved presentation, including
+prices, stock and the normal product grid, while refreshing, without claiming that a price
+has changed before it is checked. Stock and prices shown during this period are snapshots;
+purchase and external-product actions remain disabled until live verification succeeds.
+Missing prices cannot be added to the cart, and refresh failures are shown explicitly.
 When both the saved and verified values include a comparable positive numeric price for
 the same simple product, a changed price is announced on the page or archive. The
 notice is intentionally omitted for variable products, missing prices, and product
@@ -208,6 +210,12 @@ The Store API routes must be publicly reachable from both the build host and
 the storefront for these fallbacks to work.
 If optional catalog or archive enrichment fails during prerendering, the incomplete
 hydration seed is omitted so the storefront can retry loading it at runtime.
+After three route-seed transport timeouts, the build stops starting additional optional
+route seeds. Three incomplete archive enrichments stop additional optional archive
+seeds, without blocking product or post seeds; already completed seeds are retained.
+This limits additional load on an unhealthy backend but does not guarantee that shell
+registration will succeed. Artifact proxy deployments still fail closed if shell
+registration fails, rather than publishing redirects to an unregistered shell.
 
 ## Tailwind utilities in WordPress content
 

@@ -13,6 +13,7 @@ import { resolveProductQuickViewDescription } from "./productQuickViewDescriptio
 export type ProductQuickViewModalProps = {
   product: ProductCardData;
   onClose: () => void;
+  allowPurchaseActions?: boolean;
 };
 
 /**
@@ -21,7 +22,7 @@ export type ProductQuickViewModalProps = {
  * Not a full PDP: no reviews thread, no long description — just enough to decide
  * whether to click through or add straight to cart.
  */
-export function ProductQuickViewModal({ product, onClose }: ProductQuickViewModalProps) {
+export function ProductQuickViewModal({ product, onClose, allowPurchaseActions = true }: ProductQuickViewModalProps) {
   const t = useT();
   const { formatBaseAmount } = useCurrency();
   const { playAction } = useSoundUX();
@@ -181,7 +182,11 @@ export function ProductQuickViewModal({ product, onClose }: ProductQuickViewModa
                 href={product.externalUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={onClose}
+                aria-disabled={!allowPurchaseActions}
+                onClick={(event) => {
+                  if (!allowPurchaseActions) { event.preventDefault(); return; }
+                  onClose();
+                }}
                 className="flex-1 rounded-control bg-zinc-900 px-5 py-3 text-center text-sm font-semibold text-white shadow-soft transition hover:-translate-y-0.5 hover:bg-brand-600 hover:shadow-glow active:translate-y-0 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-brand-400"
               >
                 {ctaLabel}
@@ -189,9 +194,9 @@ export function ProductQuickViewModal({ product, onClose }: ProductQuickViewModa
             ) : (
               <button
                 type="button"
-                disabled={isAtStockLimit}
+                disabled={!allowPurchaseActions || isAtStockLimit || product.inStock === false}
                 onClick={() => {
-                  if (isAtStockLimit) return;
+                  if (!allowPurchaseActions || isAtStockLimit || product.inStock === false || !hasPrice) return;
                   playAction("add-to-cart");
                   addItem({
                     id: product.id,
