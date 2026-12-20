@@ -109,6 +109,8 @@ test("managed storefronts preserve mobile performance and hydrate without scroll
   assert.match(mainSource, /data-generated-route-snapshot\]\[data-route-type\$="Product"/);
   assert.match(mainSource, /window\.requestAnimationFrame\(\(\) => requestReactActivation\(\)\)/);
   assert.match(mainSource, /const loadStaticHydrationPayloads = \(\) =>/);
+  assert.match(mainSource, /waitForHydrationAssets\(loadExternalHydrationPayloads\(\)\)/);
+  assert.match(mainSource, /signal: AbortSignal\.timeout\(15_000\)/);
   assert.match(
     mainSource,
     /fetch\(url,\s*\{\s*credentials:\s*"same-origin"/,
@@ -257,8 +259,8 @@ test("flagship static navigation supports submenus and breadcrumbs before activa
   assert.match(indexSource, /width: min\(calc\(100vw - 2rem\), calc\(var\(--storefront-static-menu-columns\) \* 13rem\)\)/);
   assert.match(indexSource, /top: calc\(100% \+ \.5rem\)/);
   assert.match(indexSource, /flex: 1 1 20rem/);
-  assert.match(indexSource, /\.storefront-static-submenu-entry > a \{[\s\S]*overflow-wrap: anywhere/);
-  assert.match(indexSource, /\.storefront-static-menu-description \{[\s\S]*overflow-wrap: anywhere/);
+  assert.match(indexSource, /\.storefront-static-submenu-entry > a \{[\s\S]*overflow-wrap: break-word/);
+  assert.match(indexSource, /\.storefront-static-menu-description \{[\s\S]*overflow-wrap: break-word/);
   assert.match(indexSource, /storefront-static-submenu:not\(\.storefront-static-submenu--mega\) > \.storefront-static-submenu-entry/);
   assert.match(headerSource, /"grid w-72 gap-1 overflow-y-auto p-2"/);
   assert.match(headerSource, /max-w-full break-words px-3 pb-2/);

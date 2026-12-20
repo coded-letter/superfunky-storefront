@@ -6,6 +6,7 @@ import { installStaticDocumentWarmup } from "./lib/storefrontDocumentWarmup";
 import { startRecentOrdersNotifier } from "./lib/recentOrders";
 import { backendUrl } from "@funky/sdk";
 import { loadArtifactPostSeed } from "./lib/artifactPostHydration.mjs";
+import { waitForHydrationAssets } from "./lib/hydrationAssetWait.mjs";
 
 activateDeferredThemeStyles(document);
 
@@ -227,7 +228,8 @@ const readInlineHydrationSeeds = (): unknown[] => {
 };
 const loadStaticHydrationPayloads = () => {
   const inlineSeeds = readInlineHydrationSeeds();
-  return loadExternalHydrationPayloads().then((external) => [...inlineSeeds, ...external]);
+  return waitForHydrationAssets(loadExternalHydrationPayloads())
+    .then((external: unknown[]) => [...inlineSeeds, ...external]);
 };
 const loadExternalHydrationPayloads = (): Promise<unknown[]> => {
   const serialized = document.getElementById("storefront-static-hydration-assets")?.textContent;
@@ -247,7 +249,7 @@ const loadExternalHydrationPayloads = (): Promise<unknown[]> => {
     try {
       const response = await fetch(url, {
         credentials: "same-origin",
-        signal: AbortSignal.timeout(2_000),
+        signal: AbortSignal.timeout(15_000),
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return await response.json() as unknown;

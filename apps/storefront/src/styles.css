@@ -2,6 +2,22 @@
 @tailwind components;
 @tailwind utilities;
 
+body {
+  overflow-wrap: break-word;
+  word-break: normal;
+  hyphens: manual;
+}
+
+.sf-product-card .sf-product-card-title,
+[data-static-product-list] h3 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
 .storefront-recent-orders {
   position: fixed;
   right: max(1rem, env(safe-area-inset-right));
@@ -727,7 +743,7 @@ html[data-storefront-checkout="true"] .storefront-recent-orders {
     display: flow-root;
     max-width: 100%;
     min-width: 0;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
     width: 100%;
   }
 
@@ -756,8 +772,8 @@ html[data-storefront-checkout="true"] .storefront-recent-orders {
   }
 
   .wp-site-blocks.entry-content :where(p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption, td, th, a) {
-    overflow-wrap: anywhere;
-    word-break: break-word;
+    overflow-wrap: break-word;
+    word-break: normal;
   }
 
   .wp-site-blocks.entry-content :where(.wp-block-table, .table-responsive) {
@@ -801,12 +817,12 @@ html[data-storefront-checkout="true"] .storefront-recent-orders {
   .sf-rich-text {
     max-width: 100%;
     min-width: 0;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
 
   .sf-rich-text :where(p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption, td, th, a, dd, dt) {
-    overflow-wrap: anywhere;
-    word-break: break-word;
+    overflow-wrap: break-word;
+    word-break: normal;
   }
 
   .sf-rich-text :where(.wp-block-table, .table-responsive, .wp-block-table figure) {
@@ -836,10 +852,6 @@ html[data-storefront-checkout="true"] .storefront-recent-orders {
     overflow-wrap: normal;
     white-space: pre;
     word-break: normal;
-  }
-
-  .wp-site-blocks.entry-content :where(h1, h2, h3, h4) {
-    hyphens: auto;
   }
 
   .wp-site-blocks.entry-content pre {

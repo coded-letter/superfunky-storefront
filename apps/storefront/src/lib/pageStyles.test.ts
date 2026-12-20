@@ -260,7 +260,7 @@ test("Cover content width and overlay controls match Gutenberg output", () => {
 
 test("CMS text wraps while code and wide tables remain locally scrollable", () => {
   for (const css of [bundledCss, WORDPRESS_BLOCK_COMPATIBILITY_CSS]) {
-    assert.match(css, /\.wp-site-blocks\.entry-content\s*\{[\s\S]{0,180}min-width:\s*0[\s\S]{0,180}overflow-wrap:\s*anywhere/);
+    assert.match(css, /\.wp-site-blocks\.entry-content\s*\{[\s\S]{0,180}min-width:\s*0[\s\S]{0,180}overflow-wrap:\s*break-word/);
     assert.match(css, /\.wp-site-blocks\.entry-content pre\s*\{[\s\S]{0,220}max-width:\s*100%[\s\S]{0,220}overflow-x:\s*auto[\s\S]{0,220}white-space:\s*pre/);
     assert.match(css, /\.wp-site-blocks\.entry-content code\s*\{[\s\S]{0,260}max-width:\s*100%[\s\S]{0,260}overflow-x:\s*auto[\s\S]{0,260}white-space:\s*pre/);
     assert.match(css, /\.wp-site-blocks\.entry-content table\s*\{[\s\S]{0,180}overflow-x:\s*auto/);

@@ -143,7 +143,7 @@ export const WORDPRESS_BLOCK_COMPATIBILITY_CSS = `
 
 .wp-site-blocks.entry-content {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .wp-site-blocks.entry-content :where(.wp-content-fragment, .wp-block-group, .wp-block-columns, .wp-block-column, .wp-block-media-text) {
@@ -407,7 +407,7 @@ export const WORDPRESS_BLOCK_COMPATIBILITY_CSS = `
   flex-grow: 1;
   min-width: 0;
   overflow-wrap: break-word;
-  word-break: break-word;
+  word-break: normal;
 }
 
 .wp-site-blocks.entry-content :where(
@@ -553,7 +553,7 @@ export const WORDPRESS_BLOCK_COMPATIBILITY_CSS = `
   grid-column: 2;
   grid-row: 1;
   padding: 0 8%;
-  word-break: break-word;
+  word-break: normal;
 }
 
 .wp-site-blocks.entry-content .wp-block-media-text.has-media-on-the-right .wp-block-media-text__media {

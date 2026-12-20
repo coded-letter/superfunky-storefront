@@ -22,10 +22,15 @@ function renderPostList(posts) {
   return items.length ? `<ul class="storefront-static-list" data-static-post-list>${items.join("")}</ul>` : "";
 }
 
-// Price and stock are intentionally omitted: they are hydrated live from the store API.
+function savedPrice(product) {
+  return product?.priceRangeLabel || product?.priceLabel || "";
+}
+
 function renderProductList(products) {
   const items = (products || []).filter((product) => product?.name).map((product) => (
-    `<li>${image(product.imageUrl, product.name)}<h3>${link(product.href, product.name)}</h3></li>`
+    `<li>${image(product.imageUrl, product.name)}<h3>${link(product.href, product.name)}</h3>${
+      savedPrice(product) ? `<p>${esc(savedPrice(product))}</p>` : ""
+    }</li>`
   ));
   return items.length ? `<ul class="storefront-static-list" data-static-product-list>${items.join("")}</ul>` : "";
 }
@@ -55,7 +60,8 @@ export function renderStaticSeedContent(routeType, value) {
   }
   if (value.descriptionHtml !== undefined && value.gallery) {
     const gallery = value.gallery.map((item) => image(item.sourceUrl, item.altText || value.name)).join("");
-    return `${gallery ? `<div data-static-product-gallery>${gallery}</div>` : ""}${
+    const price = savedPrice(value.card);
+    return `${price ? `<p>${esc(price)}</p>` : ""}${gallery ? `<div data-static-product-gallery>${gallery}</div>` : ""}${
       value.shortDescriptionHtml ? `<div class="entry-content">${value.shortDescriptionHtml}</div>` : ""
     }${value.descriptionHtml ? `<div class="entry-content">${value.descriptionHtml}</div>` : ""}${
       renderAttributes(value.attributes)

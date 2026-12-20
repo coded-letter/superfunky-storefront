@@ -1,5 +1,6 @@
 export {
   prefetchIncrementalData,
+  refreshIncrementalData,
   preloadIncrementalData,
   seedIncrementalData,
   seedStorefrontHydration,

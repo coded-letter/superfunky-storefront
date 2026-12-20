@@ -751,6 +751,7 @@
   "product.in_stock": "In stock",
   "product.out_of_stock": "Out of stock",
   "product.price_unavailable": "Price unavailable",
+  "product.price_changed": "A price has changed. The current price is shown.",
   "product.quantity": "Quantity",
   "product.link_unavailable": "Product link unavailable",
   "product.details_heading": "Product details",

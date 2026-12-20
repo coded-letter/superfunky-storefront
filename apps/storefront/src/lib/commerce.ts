@@ -1439,7 +1439,8 @@ export async function getProductByUriOrSlug(
     ? CORE_PRODUCT_DETAIL_QUERY
     : PRODUCT_DETAIL_QUERY;
   const data = await requestCommerceWithFallbackChain<ProductResult>(
-    graphqlRequest,
+    <T>(query: string, variables?: Record<string, unknown>) =>
+      graphqlRequest<T>(query, variables, null, { priority: "interactive" }),
     primaryQuery === CORE_PRODUCT_DETAIL_QUERY
       ? [CORE_PRODUCT_DETAIL_QUERY, COMPATIBLE_PRODUCT_DETAIL_QUERY_WITHOUT_BRANDS]
       : [PRODUCT_DETAIL_QUERY, COMPATIBLE_PRODUCT_DETAIL_QUERY, COMPATIBLE_PRODUCT_DETAIL_QUERY_WITHOUT_BRANDS],
@@ -1511,6 +1512,199 @@ export async function getProductByUriOrSlug(
     externalButtonText: product.buttonText?.trim() || null,
     priceBehavior: normalizeProductPriceBehavior(product.priceBehavior),
   });
+}
+
+type SimpleCommerceSnapshot = {
+  __typename: "SimpleProduct";
+  id: string;
+  databaseId: number;
+  slug: string | null;
+  uri: string | null;
+  onSale: boolean | null;
+  price: string | null;
+  regularPrice: string | null;
+  salePrice: string | null;
+  stockStatus: string | null;
+  stockQuantity: number | null;
+  backordersAllowed: boolean | null;
+  sku?: string | null;
+  currencyPrices?: string | null;
+  priceBehavior?: string | null;
+};
+
+const SIMPLE_COMMERCE_FIELDS = `
+  __typename id databaseId slug uri onSale
+  ... on SimpleProduct {
+    price regularPrice salePrice stockStatus stockQuantity backordersAllowed
+  }
+`;
+
+function isMatchingSimpleSnapshot(value: unknown, card: CmsProductCard): value is SimpleCommerceSnapshot {
+  if (!value || typeof value !== "object") return false;
+  const product = value as Partial<SimpleCommerceSnapshot>;
+  const nullableString = (item: unknown) => item === null || typeof item === "string";
+  return product.__typename === "SimpleProduct"
+    && card.commerceProductType === "simple"
+    && product.id === card.id
+    && product.databaseId === card.databaseId
+    && product.slug === card.slug
+    && typeof product.uri === "string"
+    && backendPathFromUrl(product.uri, "") === card.uri
+    && (product.onSale === null || typeof product.onSale === "boolean")
+    && nullableString(product.price)
+    && nullableString(product.regularPrice)
+    && nullableString(product.salePrice)
+    && nullableString(product.stockStatus)
+    && (product.stockQuantity === null || typeof product.stockQuantity === "number" && Number.isFinite(product.stockQuantity))
+    && (product.backordersAllowed === null || typeof product.backordersAllowed === "boolean")
+    && (product.stockStatus === "IN_STOCK" || product.stockStatus === "OUT_OF_STOCK"
+      || product.stockStatus === "ON_BACKORDER" || typeof product.stockQuantity === "number"
+      || product.backordersAllowed === true);
+}
+
+function mergeSimpleCommerce(card: CmsProductCard, live: SimpleCommerceSnapshot): CmsProductCard {
+  const mapped = mapProductCard({
+    ...live,
+    name: card.name,
+    shortDescription: null,
+    engagementRating: card.engagementRating,
+    featured: card.featured ?? false,
+    image: null,
+    galleryImages: null,
+    productCategories: null,
+    productTags: null,
+    productBrands: null,
+  });
+  const updated: CmsProductCard = {
+    ...card,
+    priceLabel: mapped.priceLabel,
+    priceAmount: mapped.priceAmount,
+    compareAtPriceLabel: mapped.compareAtPriceLabel,
+    compareAtPriceAmount: mapped.compareAtPriceAmount,
+    priceRangeLabel: undefined,
+    badge: mapped.badge,
+    stockStatus: mapped.stockStatus,
+    stockQuantity: mapped.stockQuantity,
+    backordersAllowed: mapped.backordersAllowed,
+    inStock: mapped.inStock,
+  };
+  const fields = [
+    "priceLabel", "priceAmount", "compareAtPriceLabel", "compareAtPriceAmount",
+    "priceRangeLabel", "badge", "stockStatus", "stockQuantity", "backordersAllowed", "inStock",
+  ] as const;
+  return fields.every((field) => Object.is(card[field], updated[field])) ? card : updated;
+}
+
+type SimpleSnapshotRequester = <T>(query: string, variables: Record<string, unknown>) => Promise<{
+  data: T | null;
+  errors?: { message: string }[];
+}>;
+
+const requestSimpleSnapshot: SimpleSnapshotRequester = (query, variables) =>
+  graphqlRequest(query, variables, null, { priority: "interactive" });
+
+/** Returns null when the seed or backend cannot safely use the lightweight path. */
+export async function refreshSimpleProductSnapshot(
+  cached: CmsProductDetail,
+  identifier: string,
+  languageCode: string,
+  request: SimpleSnapshotRequester = requestSimpleSnapshot,
+): Promise<CmsProductDetail | null> {
+  if (!cached?.card || cached.card.commerceProductType !== "simple"
+    || cached.id !== cached.card.id
+    || cached.databaseId !== cached.card.databaseId
+    || typeof cached.uri !== "string"
+    || backendPathFromUrl(cached.uri, "") !== cached.card.uri
+    || cached.slug !== productSlugFromIdentifier(identifier)
+    || typeof cached.languageCode !== "string"
+    || cached.languageCode.toLowerCase() !== languageCode.toLowerCase()
+    || !Number.isSafeInteger(cached.databaseId) || cached.databaseId <= 0) return null;
+  const response = await request<{ product: unknown }>(`
+    query StorefrontSimpleProductRefresh($id: ID!) {
+      product(id: $id, idType: DATABASE_ID) {
+        ${SIMPLE_COMMERCE_FIELDS}
+        sku currencyPrices priceBehavior
+      }
+    }`, { id: String(cached.databaseId) });
+  if (response.errors?.length || !isMatchingSimpleSnapshot(response.data?.product, cached.card)) {
+    if (response.errors?.length) console.warn("[commerce] Lightweight product refresh failed; using full query.", response.errors);
+    return null;
+  }
+  const live = response.data.product;
+  if (!(live.sku === null || typeof live.sku === "string")
+    || !(live.currencyPrices === null || typeof live.currencyPrices === "string")
+    || !(live.priceBehavior === null || typeof live.priceBehavior === "string")) return null;
+  return {
+    ...cached,
+    card: mergeSimpleCommerce(cached.card, live),
+    sku: live.sku || "",
+    currencyPrices: parseCurrencyPrices(live.currencyPrices),
+    priceBehavior: normalizeProductPriceBehavior(live.priceBehavior),
+    related: [],
+    upsells: [],
+    crossSells: [],
+  };
+}
+
+/** Refreshes bounded simple-product archive seeds in one query; other archives use the full loader. */
+export async function refreshSimpleArchiveSnapshot(
+  cached: CmsProductArchive,
+  request: SimpleSnapshotRequester = requestSimpleSnapshot,
+  expected?: { taxonomy: CommerceTaxonomy; identifier: string; idType: CommerceTaxonomyIdentifierType; languageCode: string },
+): Promise<CmsProductArchive | null> {
+  if (!cached || !Object.prototype.hasOwnProperty.call(TAXONOMY_ARCHIVE_CONFIG, cached.taxonomy)
+    || !cached.id || !Number.isSafeInteger(cached.databaseId) || cached.databaseId <= 0
+    || !cached.slug || !cached.uri || cached.hasMoreProducts !== false
+    || cached.enrichmentIncomplete
+    || !cached.products?.length || cached.products.length > 24
+    || cached.products.some((card) => card.commerceProductType !== "simple"
+      || !Number.isSafeInteger(card.databaseId) || !card.databaseId || card.databaseId <= 0)
+    || new Set(cached.products.map((card) => card.databaseId)).size !== cached.products.length) return null;
+  if (expected && (cached.taxonomy !== expected.taxonomy
+    || (cached.languageCode !== null && cached.languageCode?.toLowerCase() !== expected.languageCode.toLowerCase())
+    || (expected.idType === "URI"
+      ? backendPathFromUrl(cached.uri, "") !== normalizeProductTaxonomyIdentifier(expected.identifier).uri
+      : cached.slug !== expected.identifier))) return null;
+  const variables = { archiveId: cached.slug, ...Object.fromEntries(cached.products.map((card, index) => [`id${index}`, String(card.databaseId)])) };
+  const { field } = TAXONOMY_ARCHIVE_CONFIG[cached.taxonomy];
+  const declarations = [`$archiveId: ID!`, ...cached.products.map((_, index) => `$id${index}: ID!`)].join(", ");
+  const selections = cached.products.map((_, index) =>
+    `p${index}: product(id: $id${index}, idType: DATABASE_ID) { ${SIMPLE_COMMERCE_FIELDS} }`).join("\n");
+  const response = await request<Record<string, unknown>>(
+    `query StorefrontSimpleArchiveRefresh(${declarations}) {
+      archive: ${field}(id: $archiveId, idType: SLUG) {
+        id databaseId uri
+        products(first: 25) { nodes { databaseId } pageInfo { hasNextPage } }
+      }
+      ${selections}
+    }`,
+    variables,
+  );
+  if (response.errors?.length) {
+    console.warn("[commerce] Lightweight archive refresh failed; using full query.", response.errors);
+    return null;
+  }
+  const liveArchive = response.data?.archive;
+  if (!liveArchive || typeof liveArchive !== "object") return null;
+  const term = liveArchive as {
+    id?: unknown; databaseId?: unknown; uri?: unknown;
+    products?: { nodes?: unknown; pageInfo?: { hasNextPage?: unknown } };
+  };
+  if (term.id !== cached.id || term.databaseId !== cached.databaseId
+    || typeof term.uri !== "string" || backendPathFromUrl(term.uri, "") !== cached.uri
+    || !Array.isArray(term.products?.nodes) || term.products?.pageInfo?.hasNextPage !== false
+    || term.products.nodes.length !== cached.products.length) return null;
+  const memberIds = term.products.nodes.map((node: unknown) =>
+    node && typeof node === "object" && "databaseId" in node ? node.databaseId : null);
+  if (new Set(memberIds).size !== cached.products.length
+    || cached.products.some((card) => !memberIds.includes(card.databaseId))) return null;
+  const products: CmsProductCard[] = [];
+  for (const [index, card] of cached.products.entries()) {
+    const live = response.data?.[`p${index}`];
+    if (!isMatchingSimpleSnapshot(live, card)) return null;
+    products.push(mergeSimpleCommerce(card, live));
+  }
+  return { ...cached, products };
 }
 
 async function getStoreApiProductCardsByIds(ids: number[] | undefined) {
@@ -1772,7 +1966,7 @@ export async function getProductArchive(
     data = await requestCommerceWithFallbackChain<ArchiveResult>(
       async <T>(query: string, variables?: Record<string, unknown>) => {
         candidateQuery = query;
-        return graphqlRequest<T>(query, variables);
+        return graphqlRequest<T>(query, variables, null, { priority: "interactive" });
       },
       queries,
       {
@@ -1806,7 +2000,7 @@ export async function getProductArchive(
       language: backendLanguageCode,
       first,
       after,
-    });
+    }, null, { priority: "interactive" });
     assertNoCommerceGraphqlErrors(errors);
     if (!data) {
       throw new Error(`The ${taxonomy} archive pagination query returned no data`);
@@ -1819,7 +2013,7 @@ export async function getProductArchive(
 
   let firstPageData: ArchiveResult | null = initialData;
   const useLocalizedProducts = Boolean(initialData.localizedProducts?.nodes.length);
-  const { nodes: products, hasMore } = await fetchArchiveNodesInBatches<RawProductCard>(
+  const archivePages = fetchArchiveNodesInBatches<RawProductCard>(
     -1,
     async (first, after) => {
       const pageData = firstPageData || await loadArchivePage(first, after);
@@ -1836,25 +2030,30 @@ export async function getProductArchive(
     },
   );
 
-  let storeApiArchive: CmsProductArchive | null = null;
-  let enrichmentIncomplete = false;
-  try {
-    storeApiArchive = await getStoreApiProductArchive(
+  const enrichment = getStoreApiProductArchive(
       taxonomy,
       normalizedIdentifier.slug,
       identifier,
       languageCode,
       configuredLanguageCodes,
       initialData.archive,
+    ).then(
+      (archive) => ({ ok: true as const, archive }),
+      (error: unknown) => ({ ok: false as const, error }),
     );
-  } catch (error) {
-    enrichmentIncomplete = true;
+  const [{ nodes: products, hasMore }, enrichmentResult] = await Promise.all([
+    archivePages,
+    enrichment,
+  ]);
+  const storeApiArchive = enrichmentResult.ok ? enrichmentResult.archive : null;
+  const enrichmentIncomplete = !enrichmentResult.ok;
+  if (!enrichmentResult.ok) {
     console.warn(
       `[commerce] WooCommerce Store API ${taxonomy} archive enrichment failed; preserving the GraphQL archive.`,
-      error,
+      enrichmentResult.error,
     );
     if (typeof window !== "undefined" && products.length === 0 && (initialData.archive.count || 0) > 0) {
-      throw new Error(`The ${taxonomy} archive products could not be loaded from WooCommerce.`, { cause: error });
+      throw new Error(`The ${taxonomy} archive products could not be loaded from WooCommerce.`, { cause: enrichmentResult.error });
     }
   }
   const productKeys = new Set(products.flatMap((product) => [

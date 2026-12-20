@@ -1377,7 +1377,7 @@ function NavDropdownPanelItem({ item }: { item: HeaderNavItem }) {
         </NavLink>
         <MenuDescription
           html={item.description}
-          className="mt-0.5 max-w-full break-words px-3 pb-2 text-xs font-normal leading-snug text-zinc-400 [overflow-wrap:anywhere] dark:text-zinc-500"
+          className="mt-0.5 max-w-full break-words px-3 pb-2 text-xs font-normal leading-snug text-zinc-400 dark:text-zinc-500"
         />
       </div>
     );
@@ -1416,7 +1416,7 @@ function NavDropdownPanelItem({ item }: { item: HeaderNavItem }) {
       </div>
       <MenuDescription
         html={item.description}
-        className="mt-0.5 max-w-full break-words px-3 pb-2 text-xs font-normal leading-snug text-zinc-400 [overflow-wrap:anywhere] dark:text-zinc-500"
+        className="mt-0.5 max-w-full break-words px-3 pb-2 text-xs font-normal leading-snug text-zinc-400 dark:text-zinc-500"
       />
 
       <div className={`grid transition-all duration-200 ease-in-out ${isExpanded ? "visible grid-rows-[1fr] opacity-100" : "invisible grid-rows-[0fr] opacity-0"}`}>

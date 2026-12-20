@@ -751,6 +751,7 @@
   "product.in_stock": "Dostępny",
   "product.out_of_stock": "Brak w magazynie",
   "product.price_unavailable": "Cena niedostępna",
+  "product.price_changed": "Cena uległa zmianie. Wyświetlana jest aktualna cena.",
   "product.quantity": "Ilość",
   "product.link_unavailable": "Link do produktu jest niedostępny",
   "product.details_heading": "Szczegóły produktu",

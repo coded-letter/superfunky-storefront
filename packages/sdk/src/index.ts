@@ -22,3 +22,4 @@ export {
   type GraphqlResponse,
 } from "./graphqlClient.ts";
 export { invalidateIncrementalDataPrefix } from "./incrementalData.ts";
+export { recordTiming, timingStart } from "./performanceTiming.ts";

@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { normalizeLanguagePath, PaginableProductGrid, Seo, useLanguage, useLayoutPreferences, useT } from "@funky/ui";
+import { normalizeLanguagePath, PaginableProductGrid, Seo, useCurrency, useLanguage, useLayoutPreferences, useT } from "@funky/ui";
 import { Breadcrumbs, seoBreadcrumbsToItems } from "../components/Breadcrumbs";
 import { ContentLoadingState } from "../components/ContentLoadingState";
 import { ArtifactCommercePreview } from "../components/ArtifactCommercePreview";
@@ -9,6 +9,7 @@ import { HeroMock } from "../components/HeroMock";
 import { useIncrementalData } from "@funky/sdk/react";
 import { useStorefrontPath } from "../lib/storefrontPaths";
 import {
+  refreshSimpleArchiveSnapshot,
   type CmsProductArchive,
   type CommerceTaxonomy,
 } from "../lib/commerce";
@@ -19,6 +20,7 @@ import {
 } from "../lib/taxonomyRoutes";
 import { ArchiveDescriptionSection } from "./shared";
 import { useCanonicalContentLanguage } from "../lib/useCanonicalContentLanguage";
+import { archivePricesChanged, useCommerceReadinessTiming, useConfirmedPriceChange } from "../lib/commercePriceChanges";
 
 export function ProductTaxonomyArchivePage({ taxonomy }: { taxonomy: CommerceTaxonomy }) {
   const t = useT();
@@ -51,9 +53,22 @@ export function ProductTaxonomyArchivePage({ taxonomy }: { taxonomy: CommerceTax
       configuredLanguageCodes,
     ),
     true,
-    { refreshSeedImmediately: true },
+    {
+      refreshSeedImmediately: true,
+      refreshCached: (cached) => cached ? refreshSimpleArchiveSnapshot(cached, undefined, {
+        taxonomy, ...currentIdentifier, languageCode,
+      }) : Promise.resolve(null),
+    },
   );
   if (archive) lastResolvedArchive.current = archive;
+  const priceChanged = useConfirmedPriceChange(
+    `product-${taxonomy}:${currentIdentifier.idType}:${currentIdentifier.identifier}:${languageCode}`,
+    archive, !isRevalidating && !error, archivePricesChanged,
+  );
+  useCommerceReadinessTiming(
+    `product-${taxonomy}:${currentIdentifier.idType}:${currentIdentifier.identifier}:${languageCode}`,
+    Boolean(archive) && !isLoading && !isRevalidating && !error,
+  );
 
   useCanonicalContentLanguage(
     archive?.languageCode || lastResolvedArchive.current?.languageCode,
@@ -73,15 +88,17 @@ export function ProductTaxonomyArchivePage({ taxonomy }: { taxonomy: CommerceTax
     return <NotFoundContent />;
   }
 
-  return <ProductTaxonomyArchive archive={archive} liveReady={!isRevalidating && !error} refreshError={error} />;
+  return <ProductTaxonomyArchive archive={archive} liveReady={!isRevalidating && !error} refreshError={error} priceChanged={priceChanged} />;
 }
 
-function ProductTaxonomyArchive({ archive, liveReady, refreshError }: {
+function ProductTaxonomyArchive({ archive, liveReady, refreshError, priceChanged }: {
   archive: CmsProductArchive;
   liveReady: boolean;
   refreshError: Error | null;
+  priceChanged: boolean;
 }) {
   const t = useT();
+  const { formatBaseAmount } = useCurrency();
   const { configuredLanguageCodes, languageCode } = useLanguage();
   const {
     productArchiveHeroLayout: heroVariant,
@@ -183,17 +200,23 @@ function ProductTaxonomyArchive({ archive, liveReady, refreshError }: {
         </nav>
       ) : null}
 
+      {priceChanged ? <p role="status" className="m-0 text-sm text-zinc-500 dark:text-zinc-400">{t("product.price_changed")}</p> : null}
       {!liveReady ? (
         <section className="grid gap-4">
-          <p role="status" className="m-0 text-sm text-zinc-500 dark:text-zinc-400">
-            {refreshError ? `${t("error.archive_unavailable")}: ${refreshError.message}` : t("loading.product_archive")}
-          </p>
+          {refreshError ? (
+            <p role="status" className="m-0 text-sm text-zinc-500 dark:text-zinc-400">
+              {t("error.archive_unavailable")}: {refreshError.message}
+            </p>
+          ) : null}
           <ul className="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
             {archive.products.map((product) => (
               <li key={product.id}>
                 <Link to={product.href || product.uri} className="grid gap-2 text-inherit no-underline">
                   {product.imageUrl ? <img src={product.imageUrl} alt="" loading="lazy" className="aspect-square w-full rounded-2xl object-contain" /> : null}
                   <span className="font-semibold">{product.name}</span>
+                  {product.priceRangeLabel || product.priceAmount !== undefined || product.priceLabel ? (
+                    <span>{product.priceRangeLabel || (product.priceAmount !== undefined ? formatBaseAmount(product.priceAmount) : product.priceLabel)}</span>
+                  ) : null}
                 </Link>
               </li>
             ))}

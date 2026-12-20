@@ -1,6 +1,6 @@
 import { getContentNodeInfo } from "./contentNodes";
-import { getProductArchive, getProductByUriOrSlug, type CommerceTaxonomy } from "./commerce";
-import { prefetchIncrementalData } from "@funky/sdk/react";
+import { getProductArchive, getProductByUriOrSlug, refreshSimpleArchiveSnapshot, refreshSimpleProductSnapshot, type CommerceTaxonomy } from "./commerce";
+import { prefetchIncrementalData, refreshIncrementalData } from "@funky/sdk/react";
 import { getAuthorArchive } from "./authors";
 import { getPageByUri } from "./pages";
 import { getPostTaxonomyArchive, type PostTaxonomy, type TaxonomyIdentifierType } from "./postArchives";
@@ -82,7 +82,7 @@ export async function prefetchStorefrontRoute(
   const taxonomy = commerceTaxonomyForPath(pathname, languageCodes);
   if (taxonomy) {
     const identifier = resolveTaxonomyArchiveIdentifier(pathname);
-    await prefetchIncrementalData(
+    await refreshIncrementalData(
       `product-${taxonomy}:v3:${identifier.idType}:${identifier.identifier}:${languageCode}`,
       () => getProductArchive(
         taxonomy,
@@ -92,6 +92,9 @@ export async function prefetchStorefrontRoute(
         languageBackendCode,
         languageCodes,
       ),
+      (cached) => cached ? refreshSimpleArchiveSnapshot(cached, undefined, {
+        taxonomy, ...identifier, languageCode,
+      }) : Promise.resolve(null),
     );
     return;
   }
@@ -120,10 +123,16 @@ export async function prefetchStorefrontRoute(
     );
     return;
   }
-  const shopProduct = pathname.match(/^\/shop\/(?!category\/|tag\/|brand\/)([^/]+)\/?$/);
-  if (shopProduct || /^\/product\//.test(pathname)) {
+  const shopProduct = pathname.match(/^\/(?:shop|sklep|produkt)\/(?!category\/|tag\/|brand\/)([^/]+)\/?$/);
+  const localizedProduct = languageCodes.some((code) =>
+    pathname.toLowerCase().startsWith(`/${code.toLowerCase()}/produkt/`));
+  if (shopProduct || localizedProduct || /^\/product\//.test(pathname)) {
     const identifier = productRouteIdentifier(pathname);
-    await prefetchIncrementalData(`product:${identifier}`, () => getProductByUriOrSlug(identifier, languageCode));
+    await refreshIncrementalData(
+      `product:${identifier}`,
+      () => getProductByUriOrSlug(identifier, languageCode),
+      (cached) => cached ? refreshSimpleProductSnapshot(cached, identifier, languageCode) : Promise.resolve(null),
+    );
     return;
   }
 
@@ -155,6 +164,10 @@ export async function prefetchStorefrontRoute(
     await prefetchIncrementalData(`post:${uri}`, () => getPostByUri(uri));
   } else if (node?.type === "Product") {
     const identifier = productRouteIdentifier(pathname);
-    await prefetchIncrementalData(`product:${identifier}`, () => getProductByUriOrSlug(identifier, languageCode));
+    await refreshIncrementalData(
+      `product:${identifier}`,
+      () => getProductByUriOrSlug(identifier, languageCode),
+      (cached) => cached ? refreshSimpleProductSnapshot(cached, identifier, languageCode) : Promise.resolve(null),
+    );
   }
 }
