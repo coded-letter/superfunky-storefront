@@ -654,7 +654,7 @@ export function mountPageStyles(styles: CmsThemeStyles | null | undefined, trust
         mountInlineStyle("wordpress-block-compatibility", WORDPRESS_BLOCK_COMPATIBILITY_CSS, true),
       ].filter((key): key is string => Boolean(key));
   orderMountedPageStyles();
-  const deferredTimer = !hasStaticStyles && customCss.deferred
+  let deferredTimer = !hasStaticStyles && customCss.deferred
     ? setTimeout(() => {
         const key = mountInlineStyle("wordpress-custom-css-deferred", rebaseWordPressCssUrls(customCss.deferred, BACKEND_BASE_URL));
         if (key) keys.push(key);
@@ -662,9 +662,10 @@ export function mountPageStyles(styles: CmsThemeStyles | null | undefined, trust
       }, 2_000)
     : null;
 
-  return () => {
+  const releaseFallbackStyles = () => {
     if (deferredTimer !== null) clearTimeout(deferredTimer);
-    keys.forEach((key) => {
+    deferredTimer = null;
+    keys.splice(0).forEach((key) => {
       const mounted = mountedStyles.get(key);
       if (!mounted) return;
       mounted.count -= 1;
@@ -672,6 +673,16 @@ export function mountPageStyles(styles: CmsThemeStyles | null | undefined, trust
       mounted.element.remove();
       mountedStyles.delete(key);
     });
+  };
+  const onStaticStyleLoad = () => releaseFallbackStyles();
+  if (!hasStaticStyles && staticStyleBundle) {
+    staticStyleBundle.addEventListener("load", onStaticStyleLoad);
+    if (staticStyleBundle.sheet) releaseFallbackStyles();
+  }
+
+  return () => {
+    staticStyleBundle?.removeEventListener("load", onStaticStyleLoad);
+    releaseFallbackStyles();
   };
 }
 

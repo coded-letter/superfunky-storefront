@@ -113,7 +113,7 @@ test("zero and one configured language keep every storefront surface unprefixed"
 });
 
 test("multiple configured languages leave the backend default unprefixed", () => {
-  assert.equal(normalizeLanguagePath("/", "ja", ["en", "ja"]), "/ja");
+  assert.equal(normalizeLanguagePath("/", "ja", ["en", "ja"]), "/ja/");
   assert.equal(normalizeLanguagePath("/cart/", "en", ["en", "ja"]), "/cart/");
   assert.equal(normalizeLanguagePath("/checkout/", "ja", ["en", "ja"]), "/ja/checkout/");
   assert.equal(normalizeLanguagePath("/pro-category/plugins/", "ja", ["en", "ja"]), "/ja/pro-category/plugins/");
@@ -241,7 +241,7 @@ test("uses exact canonical CMS translation URIs and namespaces only shared home 
   assert.equal(resolveCanonicalLanguagePath(registry, "cart", "en", ["en", "pl"], "/cart"), "/en/cart");
   assert.equal(resolveCanonicalLanguagePath(registry, "cart", "pl", ["en", "pl"], "/cart"), "/koszyk");
   assert.equal(resolveCanonicalLanguagePath(registry, "home", "en", ["en", "pl"], "/"), "/");
-  assert.equal(resolveCanonicalLanguagePath(registry, "home", "pl", ["en", "pl"], "/"), "/pl");
+  assert.equal(resolveCanonicalLanguagePath(registry, "home", "pl", ["en", "pl"], "/"), "/pl/");
   assert.equal(resolveCanonicalLanguagePath([], "cart", "pl", ["en", "pl"], "/cart"), "/pl/cart");
 });
 

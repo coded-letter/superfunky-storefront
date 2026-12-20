@@ -21,6 +21,27 @@ export function selectCmsNotFoundRoute(routes, language, defaultLanguage) {
     || null;
 }
 
+export function cmsNotFoundRouteRules(routes, languageCodes, defaultLanguage) {
+  const languagesWithPages = new Set(
+    languageCodes.filter((language) => selectCmsNotFoundRoute(routes, language, defaultLanguage)),
+  );
+  return [...new Set(routes.filter(isCmsNotFoundRoute).flatMap((route) => {
+    const path = route.path;
+    if (typeof path !== "string" || !/^\/[^\s?#*]+$/.test(path) || path.includes("..")) return [];
+    const target = route.lang !== defaultLanguage && languagesWithPages.has(route.lang)
+      ? `/${route.lang}/404.html`
+      : "/404.html";
+    return [`${path.replace(/\/+$/, "")}  ${target}  404!`];
+  }))];
+}
+
+export function renderNotFoundSeoHead(siteName) {
+  const name = escapeHtml(siteName || "Home");
+  return `<title data-storefront-seo>404 · ${name}</title>
+    <meta data-storefront-seo name="apple-mobile-web-app-title" content="${name}" />
+    <meta data-storefront-seo name="robots" content="noindex, nofollow" />`;
+}
+
 // Language roots and the CMS-less "homepage" alias must never serve the app shell.
 export function homepageAliasRules(languageCodes) {
   const prefixes = ["", ...languageCodes.map((code) => `/${code}`)];

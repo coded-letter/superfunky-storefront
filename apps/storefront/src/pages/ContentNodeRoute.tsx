@@ -1,6 +1,6 @@
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useRef } from "react";
-import { useLanguage } from "@funky/ui";
+import { useLanguage, useT } from "@funky/ui";
 import { getContentNodeInfo } from "../lib/contentNodes";
 import { useIncrementalData } from "@funky/sdk/react";
 import { getPageByUri } from "../lib/pages";
@@ -19,7 +19,7 @@ import { ProductTagMockupPage } from "./ProductTagMockupPage";
 import { ProductBrandMockupPage } from "./ProductBrandMockupPage";
 import { CommunityPostMockupPage } from "./CommunityPostMockupPage";
 import { ContentLoadingState } from "../components/ContentLoadingState";
-import { WordPressSpecialPageContent } from "../components/WordPressSpecialPageContent";
+import { NotFoundContent } from "../components/NotFoundContent";
 import { useCanonicalContentLanguage } from "../lib/useCanonicalContentLanguage";
 import { resolveContentLanguageFallback } from "../lib/contentLanguageFallback";
 import { resolveRouteLanguageSync } from "../lib/contentRouteLanguageSync";
@@ -27,19 +27,67 @@ import { STOREFRONT_BACKEND_PROFILE, STOREFRONT_DEFAULT_LANGUAGE } from "@funky/
 import { shouldPreferCoreContentQueries } from "../lib/profileGraphqlCompatibility";
 import { markRouteDataReady, markRouteRequestStart } from "../lib/contentReadinessInstrumentation";
 import { artifactRouteHydrationEnabled } from "../lib/storefrontDocumentWarmup";
+import { artifactCommerceHint } from "../lib/artifactCommerceHint";
+import { getWarmedProduct, getWarmedProductArchive } from "../lib/artifactCommerceWarmup";
+import { productRouteIdentifier } from "../lib/productRoutes";
+import { resolveTaxonomyArchiveIdentifier } from "../lib/taxonomyRoutes";
 
 export function ContentNodeRoute() {
+  const t = useT();
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const {
     configuredLanguageCodes,
     languageCode,
+    languageBackendCode,
     languageSelectionRevision,
     setLanguageCodeFromRoute,
   } = useLanguage();
   const handledSelectionRevision = useRef(0);
   const pendingSelectionPath = useRef<string | null>(null);
+  const warmupAttempted = useRef(false);
   const uri = pathname.endsWith("/") ? pathname : `${pathname}/`;
+  useEffect(() => {
+    if (warmupAttempted.current || pathname !== window.location.pathname) return;
+    const root = document.getElementById("root");
+    const visibleKind = root?.querySelector("main.storefront-artifact--product")
+      ? "product"
+      : root?.querySelector("main.storefront-artifact--archive") ? "archive" : null;
+    if (!visibleKind) return;
+    const serialized = document.getElementById("storefront-route-payload")?.textContent;
+    const shell = document.querySelector<HTMLMetaElement>('meta[name="storefront-artifact-shell"]')?.content;
+    if (!serialized || !shell) return;
+    let payload: unknown;
+    try {
+      payload = JSON.parse(serialized);
+    } catch (error) {
+      console.warn("Artifact commerce warmup payload could not be parsed.", error);
+      return;
+    }
+    const hint = artifactCommerceHint(payload, pathname, shell, languageCode, visibleKind);
+    if (!hint) return;
+    warmupAttempted.current = true;
+    performance.mark("storefront:artifact-commerce-warmup");
+    const request = hint.kind === "product"
+      ? (() => {
+          const identifier = productRouteIdentifier(pathname);
+          return getWarmedProduct(identifier, languageCode);
+        })()
+      : (() => {
+          const identifier = resolveTaxonomyArchiveIdentifier(pathname);
+          return getWarmedProductArchive(
+            hint.taxonomy,
+            identifier.identifier,
+            identifier.idType,
+            languageCode,
+            languageBackendCode,
+            configuredLanguageCodes,
+          );
+        })();
+    void request.catch((error: unknown) => {
+      console.warn("Artifact commerce warmup failed; normal route loading remains available.", error);
+    });
+  }, [pathname, languageCode, languageBackendCode, configuredLanguageCodes]);
   const pageLookupCacheKey = `content-page-by-uri:v1:${uri}`;
   const useRouteRegistry = !shouldPreferCoreContentQueries(STOREFRONT_BACKEND_PROFILE);
   const { data: routeRegistry, isLoading: isLoadingRouteRegistry } = useIncrementalData(
@@ -174,7 +222,15 @@ export function ContentNodeRoute() {
     return <ContentLoadingState label="Resolving content" />;
   }
   const fatalPageError = nodeInfo ? null : pageError;
-  if (error || fatalPageError || languageFallbackError) return <NotFoundContent />;
+  if (error || fatalPageError || languageFallbackError) {
+    const routeError = error || fatalPageError || languageFallbackError;
+    return (
+      <section role="alert" className="mx-auto grid max-w-lg gap-4 py-16 text-center">
+        <h1 className="m-0 text-2xl font-bold">{t("error.page_unavailable")}</h1>
+        <p className="m-0 text-zinc-500">{routeError?.message}</p>
+      </section>
+    );
+  }
   if (shouldResolveLanguageFallback && (isLoadingLanguageFallback || languageFallbackPath)) {
     return <ContentLoadingState label="Finding available translation" />;
   }
@@ -210,21 +266,4 @@ export function ContentNodeRoute() {
     return <PageMockupPage synchronizeLanguage={false} />;
   }
   return <NotFoundContent />;
-}
-
-function NotFoundContent() {
-  const fallback = <RouteStatus title="Page not found" message="The page you are looking for does not exist or has moved." />;
-  return <WordPressSpecialPageContent pageSlug="404" fallback={fallback} />;
-}
-
-function RouteStatus({ title, message }: { title: string; message: string }) {
-  return (
-    <section id="sf-404" className="sf-404 mx-auto mt-16 grid max-w-lg gap-4 rounded-3xl border border-zinc-200/80 bg-white p-10 text-center shadow-soft dark:border-zinc-800 dark:bg-zinc-900">
-      <h1 className="m-0 font-display text-2xl font-bold text-zinc-900 dark:text-zinc-100">{title}</h1>
-      <p className="m-0 text-zinc-500 dark:text-zinc-400">{message}</p>
-      <Link to="/" className="mx-auto text-sm font-semibold text-brand-600 no-underline hover:text-brand-500 dark:text-brand-400">
-        Back to home
-      </Link>
-    </section>
-  );
 }

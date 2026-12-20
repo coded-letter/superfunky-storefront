@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { JSDOM } from "jsdom";
 import {
+  invalidateIncrementalDataPrefix,
   preloadIncrementalData,
   prefetchIncrementalData,
   seedIncrementalData,
@@ -20,6 +21,7 @@ test("route-specific static hydration accepts every public content cache family"
     `commerce-data:v6:en:EN:${suffix}`,
     `commerce-data:v7:en:EN:${suffix}`,
     `product:/product/example-${suffix}/`,
+    `product:example-${suffix}`,
     `post:/example-${suffix}/`,
     `product-category:v2:URI:/pro-category/example-${suffix}/:en`,
     `product-tag:v2:URI:/pro-tag/example-${suffix}/:en`,
@@ -60,6 +62,52 @@ test("private responses are never persisted in the incremental cache", async () 
   await preloadIncrementalData(key, async () => ({ cachePrivate: true, secret: "protected" }));
 
   assert.equal(dom.window.localStorage.getItem(`funkycommerce-isg-cache:${key}`), null);
+  dom.window.close();
+});
+
+test("live responses clear seed freshness metadata before subsequent renders", async () => {
+  const dom = new JSDOM("", { url: "https://storefront.test/" });
+  Object.assign(globalThis, { document: dom.window.document, window: dom.window });
+  const key = `page:/live-metadata-${Date.now()}/`;
+  assert.ok(seedStorefrontHydration({
+    schemaVersion: 1,
+    shellVersion: "shell-test",
+    contentRevision: 0,
+    generatedAt: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    entries: [{ cacheKey: key, value: "seed", dependencies: ["route:/"] }],
+  }));
+  assert.notEqual(dom.window.localStorage.getItem(`funkycommerce-isg-meta:${key}`), null);
+  await preloadIncrementalData(key, async () => "live");
+  assert.equal(dom.window.localStorage.getItem(`funkycommerce-isg-meta:${key}`), null);
+
+  const React = await import("react");
+  const { renderToString } = await import("react-dom/server");
+  function Probe() {
+    const state = useIncrementalData(key, async () => "newer");
+    return React.createElement("span", null, state.isRevalidating ? "revalidating" : "trusted");
+  }
+  assert.match(renderToString(React.createElement(Probe)), /revalidating/);
+  dom.window.close();
+});
+
+test("invalidating an in-flight request prevents it from repopulating or deleting newer work", async () => {
+  const dom = new JSDOM("", { url: "https://storefront.test/" });
+  Object.assign(globalThis, { document: dom.window.document, window: dom.window });
+  const key = `invalidation-test:${Date.now()}`;
+  let resolveOld!: (value: string) => void;
+  let resolveNew!: (value: string) => void;
+  const old = preloadIncrementalData(key, () => new Promise<string>((resolve) => { resolveOld = resolve; }));
+  invalidateIncrementalDataPrefix(key);
+  const fresh = preloadIncrementalData(key, () => new Promise<string>((resolve) => { resolveNew = resolve; }));
+  resolveOld("old");
+  assert.equal(await old, "old");
+  const deduplicated = preloadIncrementalData(key, async () => "unexpected");
+  assert.equal(deduplicated, fresh);
+  resolveNew("new");
+  assert.equal(await fresh, "new");
+  assert.equal(await prefetchIncrementalData(key, async () => "unexpected"), "new");
+  assert.equal(JSON.parse(dom.window.localStorage.getItem(`funkycommerce-isg-cache:${key}`)!), "new");
   dom.window.close();
 });
 
@@ -155,6 +203,341 @@ test("a revisionless static hydration seed remains trusted until its bounded exp
   assert.equal(fetchCount, 0);
   assert.equal(document.querySelector("span")?.textContent, "build-old");
   await React.act(async () => root.unmount());
+  dom.window.close();
+});
+
+test("live data can refresh immediately even when its static seed is unexpired", async () => {
+  const dom = new JSDOM('<div id="root"></div>', { url: "https://storefront.test/" });
+  Object.assign(globalThis, {
+    document: dom.window.document,
+    localStorage: dom.window.localStorage,
+    window: dom.window,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const React = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const key = `commerce-data:v7:live-test-${Date.now()}`;
+  let fetchCount = 0;
+  assert.ok(seedStorefrontHydration({
+    schemaVersion: 1,
+    shellVersion: "shell-test",
+    contentRevision: 0,
+    generatedAt: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    entries: [{ cacheKey: key, value: "seed", dependencies: ["product:1"] }],
+  }));
+  function Probe() {
+    const { data } = useIncrementalData(key, async () => {
+      fetchCount += 1;
+      return "live";
+    }, true, { refreshSeedImmediately: true });
+    return React.createElement("span", null, data);
+  }
+  const root = createRoot(document.querySelector("#root")!);
+  await React.act(async () => {
+    root.render(React.createElement(Probe));
+    await Promise.resolve();
+  });
+  assert.equal(fetchCount, 1);
+  assert.equal(document.querySelector("span")?.textContent, "live");
+  await React.act(async () => root.unmount());
+  dom.window.close();
+});
+
+test("immediate refresh marks cached data as revalidating on the first render", async () => {
+  const dom = new JSDOM('<div id="root"></div>', { url: "https://storefront.test/" });
+  Object.assign(globalThis, {
+    document: dom.window.document, window: dom.window, localStorage: dom.window.localStorage,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const React = await import("react");
+  const { renderToString } = await import("react-dom/server");
+  const key = `product:/first-render-${Date.now()}/`;
+  assert.ok(seedStorefrontHydration({
+    schemaVersion: 1, shellVersion: "shell-test", contentRevision: 0,
+    generatedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    entries: [{ cacheKey: key, value: "stale-price", dependencies: ["product:1"] }],
+  }));
+  function Probe() {
+    const state = useIncrementalData(key, async () => "live-price", true, { refreshSeedImmediately: true });
+    return React.createElement("span", null, state.isRevalidating ? "pending" : state.data);
+  }
+  assert.match(renderToString(React.createElement(Probe)), /pending/);
+  dom.window.close();
+});
+
+test("immediate product refresh settles to live data or reports failure without clearing cache", async () => {
+  const dom = new JSDOM('<div id="root"></div>', { url: "https://storefront.test/" });
+  Object.assign(globalThis, {
+    document: dom.window.document, window: dom.window, localStorage: dom.window.localStorage,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const React = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const root = createRoot(document.querySelector("#root")!);
+  const prefix = `product:/live-test-${Date.now()}`;
+  let resolveLive: (value: string) => void = () => { throw new Error("Missing live request"); };
+  let rejectLive: (reason: Error) => void = () => { throw new Error("Missing live request"); };
+  let requests = 0;
+  const fetchLive = () => {
+    requests += 1;
+    return new Promise<string>((resolve, reject) => { resolveLive = resolve; rejectLive = reject; });
+  };
+  function Probe({ suffix }: { suffix: string }) {
+    const state = useIncrementalData(`${prefix}-${suffix}/`, fetchLive, true, { refreshSeedImmediately: true });
+    return React.createElement("span", null,
+      state.isLoading || state.isRevalidating ? "pending" : state.error ? `error:${state.error.message}` : state.data);
+  }
+  const seed = (suffix: string) => seedStorefrontHydration({
+    schemaVersion: 1, shellVersion: "shell-test", contentRevision: 0,
+    generatedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    entries: [{ cacheKey: `${prefix}-${suffix}/`, value: "cached-price", dependencies: ["product:1"] }],
+  });
+  assert.ok(seed("one"));
+  assert.ok(seed("two"));
+  await React.act(async () => { root.render(React.createElement(Probe, { suffix: "one" })); });
+  assert.equal(document.querySelector("span")?.textContent, "pending");
+  await React.act(async () => { resolveLive("current-price"); await Promise.resolve(); });
+  assert.equal(document.querySelector("span")?.textContent, "current-price");
+  await React.act(async () => { root.render(React.createElement(Probe, { suffix: "two" })); });
+  assert.equal(document.querySelector("span")?.textContent, "pending");
+  await React.act(async () => { rejectLive(new Error("offline")); await Promise.resolve(); });
+  assert.equal(document.querySelector("span")?.textContent, "error:offline");
+  assert.equal(requests, 2);
+  await React.act(async () => root.unmount());
+  dom.window.close();
+});
+
+test("live refresh errors remain visible when cached data exists", async () => {
+  const dom = new JSDOM('<div id="root"></div>', { url: "https://storefront.test/" });
+  Object.assign(globalThis, {
+    document: dom.window.document,
+    localStorage: dom.window.localStorage,
+    window: dom.window,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const React = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const key = `commerce-data:v7:error-test-${Date.now()}`;
+  seedIncrementalData(key, "cached");
+  function Probe() {
+    const { error } = useIncrementalData(key, async () => {
+      throw new Error("Live catalog unavailable");
+    }, true, { refreshSeedImmediately: true });
+    return React.createElement("span", null, error?.message || "");
+  }
+  const root = createRoot(document.querySelector("#root")!);
+  await React.act(async () => {
+    root.render(React.createElement(Probe));
+    await Promise.resolve();
+  });
+  assert.equal(document.querySelector("span")?.textContent, "Live catalog unavailable");
+  await React.act(async () => root.unmount());
+  dom.window.close();
+});
+
+test("an expired revisionless static seed renders immediately and refreshes after readiness", async () => {
+  const dom = new JSDOM('<html data-storefront-ready="true"><body><div id="root"></div></body></html>', {
+    url: "https://storefront.test/",
+  });
+  Object.assign(globalThis, {
+    document: dom.window.document,
+    localStorage: dom.window.localStorage,
+    window: dom.window,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  dom.window.requestIdleCallback = (callback: IdleRequestCallback) => {
+    callback({ didTimeout: false, timeRemaining: () => 50 });
+    return 1;
+  };
+  const React = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const key = `post:/expired-static-${Date.now()}/`;
+  let resolveFresh!: (value: string) => void;
+  let fetchCount = 0;
+  const freshResponse = new Promise<string>((resolve) => { resolveFresh = resolve; });
+  assert.ok(seedStorefrontHydration({
+    schemaVersion: 1,
+    shellVersion: "shell-test",
+    contentRevision: 0,
+    generatedAt: new Date(Date.now() - 120_000).toISOString(),
+    expiresAt: new Date(Date.now() - 60_000).toISOString(),
+    entries: [{ cacheKey: key, value: "build-old", dependencies: ["route:/post"] }],
+  }));
+  function Probe() {
+    const { data } = useIncrementalData(key, () => {
+      fetchCount += 1;
+      return freshResponse;
+    });
+    return React.createElement("span", null, data);
+  }
+  const root = createRoot(document.querySelector("#root")!);
+  await React.act(async () => {
+    root.render(React.createElement(Probe));
+    await Promise.resolve();
+  });
+  assert.equal(document.querySelector("span")?.textContent, "build-old");
+  assert.equal(fetchCount, 1);
+  await React.act(async () => {
+    resolveFresh("editor-fresh");
+    await freshResponse;
+  });
+  assert.equal(document.querySelector("span")?.textContent, "editor-fresh");
+  await React.act(async () => root.unmount());
+  dom.window.close();
+});
+
+test("a failed artifact revision check falls back to live data", async () => {
+  const dom = new JSDOM(
+    '<html data-storefront-ready="true"><head><meta name="storefront-artifact-revision-endpoint" content="https://cms.test/revision"></head><body><div id="root"></div></body></html>',
+    { url: "https://storefront.test/" },
+  );
+  const originalFetch = globalThis.fetch;
+  const originalWarn = console.warn;
+  const warnings: unknown[][] = [];
+  Object.assign(globalThis, {
+    document: dom.window.document,
+    window: dom.window,
+    IS_REACT_ACT_ENVIRONMENT: true,
+    fetch: async () => new Response(null, { status: 503 }),
+  });
+  console.warn = (...args) => { warnings.push(args); };
+  dom.window.requestIdleCallback = (callback: IdleRequestCallback) => {
+    callback({ didTimeout: false, timeRemaining: () => 50 });
+    return 1;
+  };
+  const React = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const key = `page:/revision-failure-${Date.now()}/`;
+  let fetchCount = 0;
+  assert.ok(seedStorefrontHydration({
+    schemaVersion: 1,
+    shellVersion: "shell-test",
+    contentRevision: 7,
+    generatedAt: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    entries: [{ cacheKey: key, value: "seed", dependencies: ["route:/"] }],
+  }));
+  function Probe() {
+    const { data } = useIncrementalData(key, async () => {
+      fetchCount += 1;
+      return "live";
+    });
+    return React.createElement("span", null, data);
+  }
+  const root = createRoot(document.querySelector("#root")!);
+  try {
+    await React.act(async () => {
+      root.render(React.createElement(Probe));
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    assert.equal(fetchCount, 1);
+    assert.equal(document.querySelector("span")?.textContent, "live");
+    assert.match(String(warnings[0]?.[0]), /revision check failed/i);
+  } finally {
+    await React.act(async () => root.unmount());
+    globalThis.fetch = originalFetch;
+    console.warn = originalWarn;
+    dom.window.close();
+  }
+});
+
+test("an unmounted seeded route does not start a deferred refresh", async () => {
+  const dom = new JSDOM('<div id="root"></div>', { url: "https://storefront.test/" });
+  Object.assign(globalThis, {
+    document: dom.window.document,
+    window: dom.window,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const React = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const key = `page:/unmounted-${Date.now()}/`;
+  let fetchCount = 0;
+  assert.ok(seedStorefrontHydration({
+    schemaVersion: 1,
+    shellVersion: "shell-test",
+    contentRevision: 0,
+    generatedAt: new Date(Date.now() - 120_000).toISOString(),
+    expiresAt: new Date(Date.now() - 60_000).toISOString(),
+    entries: [{ cacheKey: key, value: "seed", dependencies: ["route:/"] }],
+  }));
+  function Probe() {
+    useIncrementalData(key, async () => {
+      fetchCount += 1;
+      return "live";
+    });
+    return React.createElement("span", null, "seed");
+  }
+  const root = createRoot(document.querySelector("#root")!);
+  await React.act(async () => root.render(React.createElement(Probe)));
+  await React.act(async () => root.unmount());
+  dom.window.dispatchEvent(new dom.window.Event("funky:storefront-ready"));
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(fetchCount, 0);
+  dom.window.close();
+});
+
+test("a deferred seed check cannot restore data after another caller refreshes it", async () => {
+  const dom = new JSDOM('<div id="root"></div>', { url: "https://storefront.test/" });
+  Object.assign(globalThis, {
+    document: dom.window.document,
+    window: dom.window,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  dom.window.requestIdleCallback = (callback: IdleRequestCallback) => {
+    callback({ didTimeout: false, timeRemaining: () => 50 });
+    return 1;
+  };
+  const React = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const key = `page:/concurrent-refresh-${Date.now()}/`;
+  assert.ok(seedStorefrontHydration({
+    schemaVersion: 1,
+    shellVersion: "shell-test",
+    contentRevision: 0,
+    generatedAt: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    entries: [{ cacheKey: key, value: "seed", dependencies: ["route:/"] }],
+  }));
+  let fetchCount = 0;
+  function Probe() {
+    const { data } = useIncrementalData(key, async () => {
+      fetchCount += 1;
+      return "newer-live";
+    });
+    return React.createElement("span", null, data);
+  }
+  const root = createRoot(document.querySelector("#root")!);
+  await React.act(async () => root.render(React.createElement(Probe)));
+  await preloadIncrementalData(key, async () => "live");
+  await React.act(async () => {
+    dom.window.dispatchEvent(new dom.window.Event("funky:storefront-ready"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  assert.equal(fetchCount, 1);
+  assert.equal(document.querySelector("span")?.textContent, "newer-live");
+  assert.equal(dom.window.localStorage.getItem(`funkycommerce-isg-meta:${key}`), null);
+  await React.act(async () => root.unmount());
+  dom.window.close();
+});
+
+test("invalid persisted expiry is never trusted as a current seed", async () => {
+  const dom = new JSDOM("", { url: "https://storefront.test/" });
+  Object.assign(globalThis, { document: dom.window.document, window: dom.window });
+  const key = `page:/invalid-expiry-${Date.now()}/`;
+  dom.window.localStorage.setItem(`funkycommerce-isg-cache:${key}`, JSON.stringify("cached"));
+  dom.window.localStorage.setItem(`funkycommerce-isg-meta:${key}`, JSON.stringify({
+    contentRevision: 0,
+    expiresAt: "invalid",
+    dependencies: ["route:/"],
+  }));
+  const React = await import("react");
+  const { renderToString } = await import("react-dom/server");
+  function Probe() {
+    const state = useIncrementalData(key, async () => "live");
+    return React.createElement("span", null, state.isRevalidating ? "revalidating" : "trusted");
+  }
+  assert.match(renderToString(React.createElement(Probe)), /revalidating/);
   dom.window.close();
 });
 

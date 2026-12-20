@@ -446,6 +446,7 @@ function StorefrontChromeShell({
       />
       <NewsletterSignupPopup
         brandName={storefrontConfig?.branding.storeName}
+        iconUrl={storefrontConfig?.branding.iconUrl || undefined}
         title={storefrontConfig?.footer?.newsletterHeading || undefined}
         description={storefrontConfig?.footer?.newsletterText || undefined}
         privacyConsentLabel={storefrontConfig?.footer?.newsletterPrivacyLabel || undefined}

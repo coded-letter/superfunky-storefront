@@ -57,7 +57,7 @@ export function RelatedSections({ kinds, idPrefix = "related" }: { kinds: Relate
 function RelatedSection({ kind }: { kind: Exclude<RelatedSectionKind, "none"> }) {
   const t = useT();
   const { data: blog, isLoading: isBlogLoading, error: blogError } = useBlogData();
-  const { data: commerce, isLoading: isCommerceLoading, error: commerceError } = useCommerceData();
+  const { data: commerce, isLoading: isCommerceLoading, error: commerceError } = useCommerceData(kind === "products");
 
   if (kind === "products") {
     if (isCommerceLoading) return <ContentLoadingState compact label={t("product.related_loading")} />;

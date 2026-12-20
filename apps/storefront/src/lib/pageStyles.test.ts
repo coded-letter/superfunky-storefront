@@ -541,11 +541,32 @@ test("mounts fallback CSS without removing a pending or failed prerendered style
   assert.ok(staticStyleBundle);
   Object.defineProperty(staticStyleBundle, "sheet", { value: {} });
   staticStyleBundle.dispatchEvent(new dom.window.Event("load"));
+  assert.equal(document.querySelector("[data-wordpress-page-style]"), null);
   const cleanupAfterLoad = mountPageStyles(styles, "https://v3.superfunky.pro/graphql");
 
   cleanupAfterLoad();
   cleanup();
   assert.equal(document.querySelector("link[data-wordpress-static-style-source]"), staticStyleBundle);
+  dom.window.close();
+});
+
+test("releases all shared fallback styles when the static bundle finishes loading", () => {
+  const dom = new JSDOM('<html><head><link rel="stylesheet" data-wordpress-static-style-source="pending"></head><body></body></html>');
+  Object.assign(globalThis, { document: dom.window.document });
+  const styles = {
+    customCss: ".hero{color:red}\n/* storefront:deferred */\n.footer{color:blue}",
+    fontFaceStyles: "", globalStyles: "", stylesheets: [],
+    colors: [], fontFamilies: [], fontSizes: [], gradients: [], spacingSizes: [], contentSize: "", wideSize: "",
+  };
+  const first = mountPageStyles(styles);
+  const second = mountPageStyles(styles);
+  assert.equal(document.querySelectorAll('style[data-wordpress-page-style="wordpress-custom-css"]').length, 1);
+  const staticBundle = document.querySelector("link")!;
+  Object.defineProperty(staticBundle, "sheet", { value: {} });
+  staticBundle.dispatchEvent(new dom.window.Event("load"));
+  assert.equal(document.querySelectorAll("[data-wordpress-page-style]").length, 0);
+  first();
+  second();
   dom.window.close();
 });
 

@@ -1329,7 +1329,7 @@ export function ShortcodeLibraryMockupPage() {
           <div
             className={
               socialPostLayout === "masonry"
-                ? "columns-2 gap-4 lg:columns-3"
+                ? "sm:columns-2 gap-4 md:columns-3 lg:columns-4"
                 : socialPostLayout === "list"
                   ? "mx-auto grid w-full max-w-2xl gap-4"
                   : socialPostLayout === "compact"

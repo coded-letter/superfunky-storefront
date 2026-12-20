@@ -17,6 +17,15 @@ function splitPathSuffix(value: string): [string, string] {
   return suffixAt < 0 ? [value, ""] : [value.slice(0, suffixAt), value.slice(suffixAt)];
 }
 
+export function canonicalLanguageRootPath(value: string, configuredLanguageCodes: readonly string[]): string {
+  const [path, suffix] = splitPathSuffix(value);
+  if (!/^\/[^/]+$/.test(path)) return value;
+  const code = path.slice(1).toLowerCase();
+  return configuredLanguageCodes.some((configured) => configured.trim().toLowerCase() === code)
+    ? `${path}/${suffix}`
+    : value;
+}
+
 export function normalizeLanguagePath(
   value: string,
   languageCode: string,
@@ -50,7 +59,7 @@ export function normalizeLanguagePath(
   const rest = routeSegments;
   const trailing = path.endsWith("/") && rest.length ? "/" : "";
   const prefix = selected === codes[0] ? "" : `/${selected}`;
-  if (!rest.length) return `${prefix || "/"}${suffix}`;
+  if (!rest.length) return `${prefix ? `${prefix}/` : "/"}${suffix}`;
   return `${prefix}/${rest.join("/")}${trailing}${suffix}`;
 }
 
@@ -74,7 +83,7 @@ export function languageHomePath(
   const defaultLanguageCode = configuredLanguageCodes[0]?.trim().toLowerCase();
   return normalizedLanguageCode === defaultLanguageCode
     ? "/"
-    : `${normalizeLanguagePath("/", normalizedLanguageCode, configuredLanguageCodes)}/`;
+    : normalizeLanguagePath("/", normalizedLanguageCode, configuredLanguageCodes);
 }
 
 export function resolvePathLanguageCode(

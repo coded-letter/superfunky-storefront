@@ -3,6 +3,7 @@ import { APPLICATION_SHORTCODE_RENDERERS } from "../components/applicationShortc
 import type { StorefrontRouteKey } from "../lib/storefrontRouteClassification";
 import type { CmsPage } from "../lib/pages";
 import { BlogIndexFallback } from "../components/BlogIndexFallback";
+import { NotFoundContent } from "../components/NotFoundContent";
 
 const PUBLIC_APPLICATION_ROUTES = new Set<StorefrontRouteKey>(["home", "shop", "blog", "community"]);
 
@@ -23,6 +24,7 @@ export function PageMockupPage({
       pageCacheKey={pageCacheKey}
       robots={routeKey && PUBLIC_APPLICATION_ROUTES.has(routeKey) ? "index, follow" : undefined}
       emptyFallback={routeKey === "blog" ? <BlogIndexFallback /> : undefined}
+      notFoundFallback={<NotFoundContent />}
       shortcodeRenderers={APPLICATION_SHORTCODE_RENDERERS}
       synchronizeLanguage={synchronizeLanguage}
     />

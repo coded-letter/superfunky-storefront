@@ -61,18 +61,19 @@ async function resolveVapidPublicKey(): Promise<string> {
 
 /** Registers the root service worker in production and installs its page bridge. */
 export async function registerServiceWorker(refreshExisting = true): Promise<ServiceWorkerRegistration | null> {
-  if (!isPushSupported || !import.meta.env.PROD) return null;
-  installPushServiceWorkerBridge();
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator) || !import.meta.env.PROD) return null;
+  if (isPushSupported) installPushServiceWorkerBridge();
   try {
     const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
-    if (refreshExisting && Notification.permission === "granted" && PUSH_SUBSCRIBE_ENDPOINT) {
+    if (isPushSupported && refreshExisting && Notification.permission === "granted" && PUSH_SUBSCRIBE_ENDPOINT) {
       void registration.pushManager
         .getSubscription()
         .then((subscription) => subscription ? sendSubscriptionToBackend(subscription) : undefined)
         .catch((error) => console.warn("Could not refresh the push subscription.", error));
     }
     return registration;
-  } catch {
+  } catch (error) {
+    console.warn("Storefront service worker registration failed.", error);
     return null;
   }
 }

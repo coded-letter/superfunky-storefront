@@ -5,21 +5,29 @@ import { captureInitialCmsPageMarkup } from "./lib/prerenderSnapshot";
 import { installStaticDocumentWarmup } from "./lib/storefrontDocumentWarmup";
 import { startRecentOrdersNotifier } from "./lib/recentOrders";
 import { backendUrl } from "@funky/sdk";
+import { loadArtifactPostSeed } from "./lib/artifactPostHydration.mjs";
 
 activateDeferredThemeStyles(document);
+
+void import("./lib/push")
+  .then(({ registerServiceWorker }) => registerServiceWorker())
+  .catch((error) => console.error("Storefront service worker could not be initialized.", error));
 
 let hasMounted = false;
 const initialRoot = document.getElementById("root")!;
 const bootstrapOverlay = document.getElementById("storefront-bootstrap");
 const bootstrapStartedAt = performance.now();
 const hasPrerenderedContent = Boolean(initialRoot.querySelector("#prerendered-storefront"));
+const hasArtifactContent = Boolean(initialRoot.querySelector(
+  "main.storefront-artifact--home, main.storefront-artifact--page, main.storefront-artifact--post, main.storefront-artifact--product, main.storefront-artifact--archive",
+));
 const hasPrerenderedChrome = Boolean(initialRoot.querySelector("[data-prerendered-chrome]"));
 const prerenderedChrome = initialRoot.querySelector<HTMLElement>("[data-prerendered-chrome]");
 const MIN_BOOTSTRAP_MS = hasPrerenderedChrome ? 0 : 320;
 const FONT_SETTLE_TIMEOUT_MS = 600;
 const RELOAD_FONT_SETTLE_TIMEOUT_MS = 3_000;
 const SCROLL_RELOAD_STATE_KEY = "storefront:scroll-reload-state";
-const prerenderRoot = hasPrerenderedContent ? initialRoot : null;
+const prerenderRoot = hasPrerenderedContent || hasArtifactContent ? initialRoot : null;
 const prerenderActivationMode = prerenderRoot
   ?.querySelector<HTMLElement>("[data-prerender-activation]")
   ?.dataset.prerenderActivation;
@@ -948,7 +956,7 @@ if (prerenderRoot) {
     };
   }
 }
-if (hasPrerenderedChrome && !hydrateFlagshipImmediately) {
+if ((hasPrerenderedChrome || hasArtifactContent) && !hydrateFlagshipImmediately) {
   dismissBootstrapOverlay();
 }
 window.addEventListener("funky:storefront-visible-ready", () => {
@@ -975,7 +983,6 @@ const mountApplication = async () => {
       <App />,
     );
     performance.mark("storefront:application-render-requested");
-    void import("./lib/push").then(({ registerServiceWorker }) => registerServiceWorker());
   } catch (error) {
     window.clearTimeout(failOpenTimer);
     window.clearTimeout(coherenceWarningTimer);
@@ -1001,17 +1008,34 @@ const COLD_DESKTOP_ACTIVATION_DELAY_MS = 2_500;
 let applicationPreparation: ReturnType<typeof loadApplication> | null = null;
 function loadApplication() {
   const hydrationPayloads = loadStaticHydrationPayloads();
+  const artifactPostSeed = initialRoot.querySelector("main.storefront-artifact--post")
+    ? (() => {
+        try {
+          const serialized = document.getElementById("storefront-route-payload")?.textContent;
+          if (!serialized) return Promise.resolve(null);
+          return loadArtifactPostSeed(location.pathname, JSON.parse(serialized)).catch((error: unknown) => {
+            console.warn("Artifact post hydration asset could not be loaded; using live data.", error);
+            return null;
+          });
+        } catch (error) {
+          console.warn("Artifact post payload could not be parsed; using live data.", error);
+          return Promise.resolve(null);
+        }
+      })()
+    : Promise.resolve(null);
   return Promise.all([
     import("react-dom/client"),
     import("./App"),
     import("@funky/sdk/react"),
     hydrationPayloads,
-  ]).then(([ReactDOM, { App }, incrementalData, payloads]) => {
+    artifactPostSeed,
+  ]).then(([ReactDOM, { App }, incrementalData, payloads, postSeed]) => {
     window.__funkyStorefrontHydrationSeed = incrementalData.seedStorefrontHydration;
     for (const payload of window.__funkyStorefrontPendingHydration?.splice(0) || []) {
       incrementalData.seedStorefrontHydration(payload);
     }
     for (const payload of payloads) incrementalData.seedStorefrontHydration(payload);
+    if (postSeed) incrementalData.seedStorefrontHydration(postSeed);
     const artifactPayload = document.getElementById("storefront-route-payload")?.textContent;
     if (artifactPayload) {
       try {
@@ -1075,6 +1099,8 @@ function requestReactPreparation(event: Event) {
 
 if (!prerenderRoot) {
   void mountApplication();
+} else if (hasArtifactContent) {
+  requestReactActivation();
 } else if (deferFlagshipHomeHydration) {
   // Keep the complete static homepage as the first-paint source, then use the
   // established React handoff to activate every CMS script without navigation.

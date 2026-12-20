@@ -22,6 +22,7 @@ export function WordPressSpecialPageContent({
     <CmsPageContent
       className={`sf-${pageSlug}`}
       fallback={fallback}
+      showFallbackWhileLoading
       loadPage={loadPage}
       pageCacheKey={`special-page:v3:${pageSlug}:${languageCode}`}
       rootId={`sf-${pageSlug}`}

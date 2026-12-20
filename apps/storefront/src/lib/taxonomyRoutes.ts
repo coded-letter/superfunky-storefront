@@ -1,16 +1,43 @@
 import type { CommerceTaxonomy, CommerceTaxonomyIdentifierType } from "./commerce";
+import type { PostTaxonomy, TaxonomyIdentifierType } from "./postArchives";
 
 export type TaxonomyArchiveIdentifier = {
   identifier: string;
   idType: CommerceTaxonomyIdentifierType;
 };
 
+export function resolvePostTaxonomyArchiveIdentifier(
+  pathname: string,
+  taxonomy: PostTaxonomy,
+): { identifier: string; idType: TaxonomyIdentifierType } {
+  const legacy = pathname.match(taxonomy === "category"
+    ? /^\/blog\/category\/([^/]+)\/?$/
+    : /^\/blog\/tag\/([^/]+)\/?$/);
+  if (legacy) return { identifier: decodePathSegment(legacy[1]), idType: "SLUG" };
+  const withLeadingSlash = pathname.startsWith("/") ? pathname : `/${pathname}`;
+  return {
+    identifier: withLeadingSlash.endsWith("/") ? withLeadingSlash : `${withLeadingSlash}/`,
+    idType: "URI",
+  };
+}
+
+export function postTaxonomyArchiveCacheKey(
+  taxonomy: PostTaxonomy,
+  identity: { identifier: string; idType: TaxonomyIdentifierType },
+  languageCode: string,
+): string {
+  return `post-${taxonomy}-archive:${identity.idType}:${identity.identifier}:${languageCode}`;
+}
+
 export function resolveTaxonomyArchiveIdentifier(
   pathname: string,
   routeSlug?: string,
 ): TaxonomyArchiveIdentifier {
-  if (routeSlug) {
-    return { identifier: decodePathSegment(routeSlug), idType: "SLUG" };
+  const route = pathname.match(/^\/shop\/(?:category|tag|brand)\/([^/]+)\/?$/)
+    || pathname.match(/^\/[^/]+\/brand\/([^/]+)\/?$/);
+  const slug = routeSlug || route?.[1];
+  if (slug) {
+    return { identifier: decodePathSegment(slug), idType: "SLUG" };
   }
 
   return { identifier: normalizeTaxonomyUri(pathname), idType: "URI" };

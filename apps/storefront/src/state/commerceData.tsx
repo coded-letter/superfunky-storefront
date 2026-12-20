@@ -3,6 +3,7 @@ import { Outlet } from "react-router-dom";
 import { useLanguage } from "@funky/ui";
 import { getCommerceCatalog, type CmsCommerceCatalog } from "../lib/commerce";
 import { useIncrementalData, type IncrementalDataState } from "@funky/sdk/react";
+import { CommerceDemandContext, useCommerceDemand, useRequestCommerce } from "./commerceDemand";
 
 const CommerceDataContext = createContext<IncrementalDataState<CmsCommerceCatalog> | null>(null);
 
@@ -14,13 +15,16 @@ const CommerceDataContext = createContext<IncrementalDataState<CmsCommerceCatalo
 export function CommerceDataProvider({ children, enabled = true }: { children?: ReactNode; enabled?: boolean }) {
   const { configuredLanguageCodes, languageCode, languageBackendCode } = useLanguage();
   const normalizedLanguage = languageCode.toLowerCase();
+  const { consumers, requestCatalog } = useCommerceDemand();
   const rawState = useIncrementalData(
     `commerce-data:v7:${normalizedLanguage}:${languageBackendCode}`,
     () => getCommerceCatalog(normalizedLanguage, languageBackendCode, configuredLanguageCodes),
-    enabled,
+    enabled && consumers > 0,
+    { refreshSeedImmediately: true },
   );
   const state = useMemo<IncrementalDataState<CmsCommerceCatalog>>(() => ({
     ...rawState,
+    isLoading: rawState.isLoading || (enabled && !rawState.data && !rawState.error),
     data: rawState.data
       ? {
           ...rawState.data,
@@ -32,17 +36,20 @@ export function CommerceDataProvider({ children, enabled = true }: { children?: 
           hasMoreProducts: rawState.data.hasMoreProducts === true,
         }
       : null,
-  }), [rawState]);
+  }), [rawState, enabled, consumers]);
 
   return (
-    <CommerceDataContext.Provider value={state}>
-      {children ?? <Outlet />}
-    </CommerceDataContext.Provider>
+    <CommerceDemandContext.Provider value={requestCatalog}>
+      <CommerceDataContext.Provider value={state}>
+        {children ?? <Outlet />}
+      </CommerceDataContext.Provider>
+    </CommerceDemandContext.Provider>
   );
 }
 
-export function useCommerceData(): IncrementalDataState<CmsCommerceCatalog> {
+export function useCommerceData(requested = true): IncrementalDataState<CmsCommerceCatalog> {
   const context = useContext(CommerceDataContext);
+  useRequestCommerce(requested);
   if (!context) throw new Error("useCommerceData must be used within CommerceDataProvider");
   return context;
 }

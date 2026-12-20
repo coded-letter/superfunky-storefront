@@ -196,3 +196,12 @@ test("homepage paginated post grids require full collections rather than 20-post
   }
   assert.equal(canUseHomepageBlogSummary("/", '<div data-funkycommerce-shortcode="slider" data-type="post"></div>'), true);
 });
+
+test("standalone product tags and embedded cart consumers can request commerce data", () => {
+  for (const name of ["product-tags", "product_tags", "funkycommerce_cart", "woocommerce_cart", "funkycommerce_wishlist"]) {
+    assert.equal(
+      resolveBackendDataRequirements("shop", "/custom-page", `<div data-funkycommerce-shortcode="${name}"></div>`).commerce,
+      true,
+    );
+  }
+});

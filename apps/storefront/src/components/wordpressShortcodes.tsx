@@ -154,7 +154,7 @@ function SpotifyRadioShortcode({ attributes }: ShortcodeProps) {
 
 function CategoriesShortcode({ attributes }: ShortcodeProps) {
   const t = useT();
-  const { data: commerce, isLoading: commerceLoading, error: commerceError } = useCommerceData();
+  const { data: commerce, isLoading: commerceLoading, error: commerceError } = useCommerceData(attributes.type !== "post");
   const { data: blog, isLoading: blogLoading, error: blogError } = useBlogData();
   const type = oneOf(attributes.type, ["post", "product", "brand"], "product");
   const isLoading = type === "post" ? blogLoading : commerceLoading;
@@ -214,7 +214,7 @@ function CategoriesShortcode({ attributes }: ShortcodeProps) {
 }
 
 function SliderShortcode({ attributes }: ShortcodeProps) {
-  const { data: commerce, isLoading: commerceLoading, error: commerceError } = useCommerceData();
+  const { data: commerce, isLoading: commerceLoading, error: commerceError } = useCommerceData(resolveSliderContentType(attributes.type) === "product");
   const { data: blog, isLoading: blogLoading, error: blogError } = useBlogData();
   const { homeHeroLayout, themeMaxWidthPx } = useLayoutPreferences();
   const { pathname } = useLocation();
@@ -396,7 +396,7 @@ function CarouselShortcode({ attributes }: ShortcodeProps) {
 
 function GridShortcode({ attributes }: ShortcodeProps) {
   const t = useT();
-  const { data: commerce, isLoading: commerceLoading, error: commerceError } = useCommerceData();
+  const { data: commerce, isLoading: commerceLoading, error: commerceError } = useCommerceData(!["post", "community-article"].includes(attributes.type));
   const { data: blog, isLoading: blogLoading, error: blogError } = useBlogData();
   const { data: community, isLoading: communityLoading, error: communityError } = useCommunityData();
   const type = oneOf(attributes.type, ["product", "post", "community-article"], "product");
@@ -502,7 +502,7 @@ function StickyPostsShortcode({ attributes }: ShortcodeProps) {
 function TagsShortcode({ attributes }: ShortcodeProps) {
   const t = useT();
   const { data: blog, isLoading: blogLoading, error: blogError } = useBlogData();
-  const { data: commerce, isLoading: commerceLoading, error: commerceError } = useCommerceData();
+  const { data: commerce, isLoading: commerceLoading, error: commerceError } = useCommerceData(attributes.type === "product");
   const { configuredLanguageCodes, languageCode } = useLanguage();
   const type = oneOf(attributes.type, ["post", "product"], "post");
   const data = type === "product" ? commerce : blog;

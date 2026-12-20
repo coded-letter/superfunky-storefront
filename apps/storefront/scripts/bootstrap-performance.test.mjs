@@ -25,6 +25,15 @@ const staticNavigationRuntimeSource = await readFile(new URL("../src/lib/staticN
 const assistantSource = await readFile(new URL("../src/components/AiShoppingAssistant.tsx", import.meta.url), "utf8");
 const cookieConsentSource = await readFile(new URL("../../../packages/ui/src/layout/CookieConsentBanner.tsx", import.meta.url), "utf8");
 
+test("public content artifacts stay visible during activation and the service worker starts independently", () => {
+  assert.match(mainSource, /main\.storefront-artifact--home, main\.storefront-artifact--page, main\.storefront-artifact--post, main\.storefront-artifact--product, main\.storefront-artifact--archive/);
+  assert.match(mainSource, /hasPrerenderedContent \|\| hasArtifactContent \? initialRoot : null/);
+  assert.match(mainSource, /else if \(hasArtifactContent\) \{\s*requestReactActivation\(\)/);
+  assert.ok(mainSource.indexOf('import("./lib/push")') < mainSource.indexOf("const mountApplication"));
+  assert.match(prerenderSource, /route\.type !== "User" \|\| artifactConfig\.delivery === "static-first"/);
+  assert.match(prerenderSource, /const allHydrationAssetUrls = \[\s*\.\.\.staticPageHydrationUrlsForRoute\(route\),\s*\.\.\.staticHydrationUrlsForRoute\(route, routeSnapshot\)/);
+});
+
 test("prerender serializes backend work and never retries timed-out requests", () => {
   assert.match(prerenderSource, /GRAPHQL_REQUEST_COOLDOWN_MS = 250/);
   assert.match(prerenderSource, /graphqlTransportFailure = \{ operationLabel, error \}/);
@@ -143,8 +152,9 @@ test("flagship static-first builds emit route-specific hydration for public cont
   assert.match(prerenderSource, /getAuthorArchive/);
   assert.match(prerenderSource, /globalThis\.DOMParser = new JSDOM\(""\)\.window\.DOMParser/);
   assert.match(prerenderSource, /staticContentHydrationAssets\.get\(route\.path\)/);
-  assert.match(prerenderSource, /const writeHydrationAssets = artifactConfig\.delivery === "static-first"/);
-  assert.match(prerenderSource, /if \(writeHydrationAssets\) \{/);
+  assert.match(prerenderSource, /const writeHydrationAssets = \(route\) => route\.type !== "User" \|\| artifactConfig\.delivery === "static-first"/);
+  assert.match(prerenderSource, /if \(writeHydrationAssets\(route\)\) \{/);
+  assert.match(prerenderSource, /postTaxonomies\.has\(route\.type\)[\s\S]*?cacheKey: `content-node:v3:\$\{routeUri\}`/);
   assert.match(prerenderSource, /STATIC_CONTENT_REQUEST_COOLDOWN_MS = 250/);
   assert.match(prerenderSource, /Static-first route seeding stopped after a backend timeout/);
   assert.match(prerenderSource, /artifactConfig\.delivery === "static-first" && isBackendTimeoutError\(error\)/);
@@ -337,8 +347,7 @@ test("generated static HTML keeps critical styles blocking and defers below-the-
   assert.match(stripped, /<link rel="stylesheet" href="\/assets\/app\.css">/);
   assert.doesNotMatch(stripped, /data-storefront-deferred-style|media="print"/);
   assert.match(mainSource, /hasPrerenderedChrome \? domReady : initialVisualsReady/);
-  assert.match(prerenderSource, /<style data-wordpress-critical-style=/);
-  assert.match(prerenderSource, /escapeInlineCss\(staticStyleAsset\.criticalCss\)/);
+  assert.doesNotMatch(prerenderSource, /<style data-wordpress-critical-style=/);
   assert.match(prerenderSource, /<link rel="stylesheet" href=.*data-wordpress-static-style-source=/);
   assert.match(prerenderSource, /media="print" data-wordpress-deferred-style/);
   assert.match(prerenderSource, /<noscript><link rel="stylesheet" href=/);
