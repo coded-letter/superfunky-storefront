@@ -108,6 +108,7 @@ export type CmsProductDetail = {
   shortDescriptionHtml: string;
   descriptionHtml: string;
   sku: string;
+  requiresShipping?: boolean | null;
   /** Per-currency manual price overrides keyed by ISO currency code (e.g. "USD": 99.99).
    *  When present for the selected currency, use this instead of rate conversion. */
   currencyPrices: Record<string, number>;
@@ -237,6 +238,7 @@ type RawProductDetail = RawProductCard & {
   sku: string | null;
   currencyPrices?: string | null;
   priceBehavior?: string | null;
+  funkycommerceRequiresShipping?: boolean | null;
   language?: { code: string | null } | null;
   translations?: ({ databaseId: number; uri: string | null; language: { code: string | null } | null } | null)[] | null;
   attributes?: { nodes: RawAttribute[] } | null;
@@ -521,7 +523,8 @@ const PRODUCT_CARD_FRAGMENT = /* GraphQL */ `
     ${PRODUCT_CARD_FIELDS}
   }
 `;
-const PRODUCT_CARD_FRAGMENT_WITHOUT_BRANDS = createProductQueryWithoutBrands(PRODUCT_CARD_FRAGMENT);
+const FEATURED_PRODUCT_CARD_FRAGMENT = PRODUCT_CARD_FRAGMENT.replace(/\bsourceUrl\b/g, "sourceUrl(size: MEDIUM_LARGE)");
+const FEATURED_PRODUCT_CARD_FRAGMENT_WITHOUT_BRANDS = createProductQueryWithoutBrands(FEATURED_PRODUCT_CARD_FRAGMENT);
 
 export const FEATURED_PRODUCT_QUERY = /* GraphQL */ `
   query StorefrontFeaturedProducts($language: LanguageCodeFilterEnum!, $first: Int!, $after: String) {
@@ -530,7 +533,7 @@ export const FEATURED_PRODUCT_QUERY = /* GraphQL */ `
       pageInfo { hasNextPage endCursor }
     }
   }
-  ${PRODUCT_CARD_FRAGMENT}
+  ${FEATURED_PRODUCT_CARD_FRAGMENT}
 `;
 
 export const COMPATIBLE_FEATURED_PRODUCT_QUERY = createProductQueryWithoutBrands(FEATURED_PRODUCT_QUERY);
@@ -542,7 +545,7 @@ export const CORE_FEATURED_PRODUCT_QUERY = /* GraphQL */ `
       pageInfo { hasNextPage endCursor }
     }
   }
-  ${PRODUCT_CARD_FRAGMENT_WITHOUT_BRANDS}
+  ${FEATURED_PRODUCT_CARD_FRAGMENT_WITHOUT_BRANDS}
 `;
 
 export const PRODUCT_LIST_CARD_FIELDS = /* GraphQL */ `
@@ -565,14 +568,14 @@ export const PRODUCT_LIST_CARD_FIELDS = /* GraphQL */ `
   onSale
   image {
     id
-    sourceUrl
+    sourceUrl(size: MEDIUM_LARGE)
     altText
     title
   }
   galleryImages(first: 12) {
     nodes {
       id
-      sourceUrl
+      sourceUrl(size: MEDIUM_LARGE)
       altText
       title
     }
@@ -629,7 +632,7 @@ export const PRODUCT_LIST_CARD_FIELDS = /* GraphQL */ `
         backordersAllowed
         image {
           id
-          sourceUrl
+          sourceUrl(size: MEDIUM_LARGE)
           altText
           title
         }
@@ -908,6 +911,7 @@ const PRODUCT_DETAIL_QUERY = /* GraphQL */ `
       sku
       currencyPrices
       priceBehavior
+      funkycommerceRequiresShipping
       language { code }
       translations {
         databaseId
@@ -967,6 +971,8 @@ const COMPATIBLE_PRODUCT_DETAIL_QUERY_WITHOUT_BRANDS = createProductQueryWithout
   COMPATIBLE_PRODUCT_DETAIL_QUERY,
 );
 const CORE_PRODUCT_DETAIL_QUERY = createCoreProductDetailQuery(PRODUCT_DETAIL_QUERY);
+const PRODUCT_DETAIL_QUERY_WITHOUT_SHIPPING = PRODUCT_DETAIL_QUERY.replace("\n      funkycommerceRequiresShipping", "");
+const CORE_PRODUCT_DETAIL_QUERY_WITHOUT_SHIPPING = CORE_PRODUCT_DETAIL_QUERY.replace("\n      funkycommerceRequiresShipping", "");
 
 const PRODUCT_REVIEWS_QUERY = /* GraphQL */ `
   query StorefrontProductReviews($id: ID!, $after: String) {
@@ -1288,16 +1294,20 @@ export function mapStoreApiCatalogProduct(product: StoreApiCatalogProduct): RawP
   };
 }
 
-async function getStoreApiCatalogProducts(categoryId?: number): Promise<RawProductCard[]> {
+export function storeApiCatalogUrl(endpoint: string, filter?: { taxonomy: CommerceTaxonomy; id: number }): string {
+  const url = new URL(endpoint);
+  if (filter) url.searchParams.set(filter.taxonomy, String(filter.id));
+  return url.toString();
+}
+
+async function getStoreApiCatalogProducts(filter?: { taxonomy: CommerceTaxonomy; id: number }): Promise<RawProductCard[]> {
   const route = "/wc/store/v1/products";
   const availability = await isRestRouteAvailable(route);
   if (availability === false) return [];
   if (availability === null) throw new Error("WooCommerce Store API route discovery is unavailable");
   const endpoint = restUrl(route);
   if (!endpoint) return [];
-  const url = new URL(endpoint);
-  if (categoryId !== undefined) url.searchParams.set("category", String(categoryId));
-  const products = await fetchRestArchiveNodes<StoreApiCatalogProduct>(url.toString());
+  const products = await fetchRestArchiveNodes<StoreApiCatalogProduct>(storeApiCatalogUrl(endpoint, filter));
   return products.map(mapStoreApiCatalogProduct);
 }
 
@@ -1442,8 +1452,8 @@ export async function getProductByUriOrSlug(
     <T>(query: string, variables?: Record<string, unknown>) =>
       graphqlRequest<T>(query, variables, null, { priority: "interactive" }),
     primaryQuery === CORE_PRODUCT_DETAIL_QUERY
-      ? [CORE_PRODUCT_DETAIL_QUERY, COMPATIBLE_PRODUCT_DETAIL_QUERY_WITHOUT_BRANDS]
-      : [PRODUCT_DETAIL_QUERY, COMPATIBLE_PRODUCT_DETAIL_QUERY, COMPATIBLE_PRODUCT_DETAIL_QUERY_WITHOUT_BRANDS],
+      ? [CORE_PRODUCT_DETAIL_QUERY, CORE_PRODUCT_DETAIL_QUERY_WITHOUT_SHIPPING, COMPATIBLE_PRODUCT_DETAIL_QUERY_WITHOUT_BRANDS]
+      : [PRODUCT_DETAIL_QUERY, PRODUCT_DETAIL_QUERY_WITHOUT_SHIPPING, COMPATIBLE_PRODUCT_DETAIL_QUERY, COMPATIBLE_PRODUCT_DETAIL_QUERY_WITHOUT_BRANDS],
     { slug },
     isMissingProductOptionalFieldSchemaError,
   );
@@ -1486,6 +1496,7 @@ export async function getProductByUriOrSlug(
     shortDescriptionHtml: product.headlessShortDescription || product.shortDescription || "",
     descriptionHtml: product.headlessDescription || product.description || "",
     sku: product.sku || "",
+    requiresShipping: product.funkycommerceRequiresShipping ?? null,
     currencyPrices: parseCurrencyPrices(product.currencyPrices),
     gallery: dedupeBy(gallery, ({ id }) => id),
     attributes,
@@ -1530,6 +1541,7 @@ type SimpleCommerceSnapshot = {
   sku?: string | null;
   currencyPrices?: string | null;
   priceBehavior?: string | null;
+  funkycommerceRequiresShipping?: boolean | null;
 };
 
 const SIMPLE_COMMERCE_FIELDS = `
@@ -1624,6 +1636,7 @@ export async function refreshSimpleProductSnapshot(
       product(id: $id, idType: DATABASE_ID) {
         ${SIMPLE_COMMERCE_FIELDS}
         sku currencyPrices priceBehavior
+        ${typeof cached.requiresShipping === "boolean" ? "funkycommerceRequiresShipping" : ""}
       }
     }`, { id: String(cached.databaseId) });
   if (response.errors?.length || !isMatchingSimpleSnapshot(response.data?.product, cached.card)) {
@@ -1633,16 +1646,15 @@ export async function refreshSimpleProductSnapshot(
   const live = response.data.product;
   if (!(live.sku === null || typeof live.sku === "string")
     || !(live.currencyPrices === null || typeof live.currencyPrices === "string")
-    || !(live.priceBehavior === null || typeof live.priceBehavior === "string")) return null;
+    || !(live.priceBehavior === null || typeof live.priceBehavior === "string")
+    || (typeof cached.requiresShipping === "boolean" && !(live.funkycommerceRequiresShipping === null || typeof live.funkycommerceRequiresShipping === "boolean"))) return null;
   return {
     ...cached,
     card: mergeSimpleCommerce(cached.card, live),
     sku: live.sku || "",
+    requiresShipping: typeof live.funkycommerceRequiresShipping === "boolean" ? live.funkycommerceRequiresShipping : null,
     currencyPrices: parseCurrencyPrices(live.currencyPrices),
     priceBehavior: normalizeProductPriceBehavior(live.priceBehavior),
-    related: [],
-    upsells: [],
-    crossSells: [],
   };
 }
 
@@ -1938,6 +1950,7 @@ export async function getProductArchive(
   languageCode = COMMERCE_SOURCE_LANGUAGE,
   backendLanguageCode = COMMERCE_SOURCE_LANGUAGE.toUpperCase(),
   configuredLanguageCodes: readonly string[] = [],
+  storeApiTerm?: RawTerm,
 ): Promise<CmsProductArchive | null> {
   const initialFirst = ARCHIVE_BATCH_SIZE;
   const preferCoreQueries = shouldPreferCoreGraphqlQueries(STOREFRONT_BACKEND_PROFILE);
@@ -1980,6 +1993,7 @@ export async function getProductArchive(
       },
       isMissingProductOptionalFieldSchemaError,
     );
+    if (!data) break;
     if (data?.archive) {
       initialData = data;
       resolvedQuery = candidateQuery;
@@ -1988,7 +2002,7 @@ export async function getProductArchive(
     if (data?.archive) break;
   }
   if (!initialData?.archive || !resolvedQuery || !resolvedIdentifier) {
-    return getStoreApiProductArchive(taxonomy, normalizedIdentifier.slug, identifier, languageCode, configuredLanguageCodes);
+    return getStoreApiProductArchive(taxonomy, normalizedIdentifier.slug, identifier, languageCode, configuredLanguageCodes, storeApiTerm);
   }
 
   const loadArchivePage = async (first: number, after: string | null): Promise<ArchiveResult> => {
@@ -2107,16 +2121,16 @@ async function getStoreApiProductArchive(
   configuredLanguageCodes: readonly string[],
   archive?: RawTerm,
 ): Promise<CmsProductArchive | null> {
-  const categoryId = taxonomy === "category" && Number.isSafeInteger(archive?.databaseId) && (archive?.databaseId ?? 0) > 0
+  const termId = Number.isSafeInteger(archive?.databaseId) && (archive?.databaseId ?? 0) > 0
     ? archive?.databaseId
     : undefined;
-  const products = await getStoreApiCatalogProducts(categoryId);
+  const products = await getStoreApiCatalogProducts(termId !== undefined ? { taxonomy, id: termId } : undefined);
   const termKey = taxonomy === "category" ? "productCategories" : taxonomy === "tag" ? "productTags" : "productBrands";
   const matchingProducts = products.filter((product) =>
-    (categoryId !== undefined || product[termKey]?.nodes.some((term) => term.slug === slug))
+    (taxonomy === "category" && termId !== undefined || product[termKey]?.nodes.some((term) => term.slug === slug))
     && matchesCommerceRouteLanguage(product.uri || "", languageCode, configuredLanguageCodes),
   );
-  const term = (categoryId !== undefined ? archive : undefined) || matchingProducts
+  const term = (termId !== undefined ? archive : undefined) || matchingProducts
     .flatMap((product) => product[termKey]?.nodes || [])
     .find((candidate) => candidate.slug === slug);
   if (!term) return null;

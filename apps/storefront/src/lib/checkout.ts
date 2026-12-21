@@ -1,14 +1,17 @@
 /** Checkout utilities — shipping, taxes, coupons, and related calculations. */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CartLineItem } from "@funky/ui";
+import { useT, type CartLineItem } from "@funky/ui";
 import { syncCartToBackend } from "./backendCart";
 import { checkoutCartMatchesShippingAddress } from "./checkoutInitialization";
 import { isBackendConfigured } from "@funky/sdk";
+import { COMMERCE_REFRESH_INTERVAL_MS } from "./commerceRefreshPolicy";
+import { refreshShippingCart } from "./shippingRefresh";
 import {
   applyCoupon,
   calculateTaxes,
   getShippingMethods,
+  storeApiRequest,
   removeCoupon,
   selectShippingMethod,
   updateCartCustomer,
@@ -53,13 +56,19 @@ export function useCheckoutCart(
   shippingAddress: StoreApiAddress | null = billingAddress,
   cartRevision = "",
   frontendCart: CartLineItem[] = [],
+  pauseBackgroundRefresh = false,
 ) {
+  const t = useT();
   const [state, setState] = useState<{
     cart: StoreApiCart | null;
     loading: boolean;
     error: string | null;
     syncedCartRevision: string | null;
   }>({ cart: null, loading: false, error: null, syncedCartRevision: null });
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const requestEpoch = useRef(0);
   const addressKey = [billingAddress, shippingAddress]
     .map((address) => address
       ? [
@@ -77,6 +86,8 @@ export function useCheckoutCart(
   const lastRequestedAddressKeyRef = useRef(addressKey);
 
   useEffect(() => {
+    requestEpoch.current += 1;
+    setRefreshError(null);
     if (!isBackendConfigured || !billingAddress || !shippingAddress) {
       setState({ cart: null, loading: false, error: null, syncedCartRevision: null });
       return;
@@ -156,6 +167,8 @@ export function useCheckoutCart(
   }, [cartRevision]);
 
   useEffect(() => {
+    requestEpoch.current += 1;
+    setRefreshError(null);
     if (!isBackendConfigured || !billingAddress || !shippingAddress) {
       lastRequestedAddressKeyRef.current = addressKey;
       return;
@@ -181,6 +194,7 @@ export function useCheckoutCart(
   }, [addressKey, cartRevision]);
 
   const adoptCart = useCallback((cart: StoreApiCart, verifiedRevision?: string) => {
+    requestEpoch.current += 1;
     setState((previous) => ({
       ...previous, cart, loading: false, error: null,
       syncedCartRevision: verifiedRevision ?? previous.syncedCartRevision,
@@ -188,6 +202,7 @@ export function useCheckoutCart(
   }, []);
 
   const selectMethod = useCallback(async (packageId: number, rateId: string) => {
+    requestEpoch.current += 1;
     setState((previous) => ({ ...previous, loading: true, error: null }));
     const result = await selectShippingMethod({ package_id: packageId, rate_id: rateId });
     if (result.ok) {
@@ -198,8 +213,43 @@ export function useCheckoutCart(
     return result;
   }, []);
 
+  useEffect(() => {
+    if (!isBackendConfigured || !shippingAddress || pauseBackgroundRefresh) return;
+    let cancelled = false;
+    let pending = false;
+    const timer = window.setInterval(() => {
+      const current = stateRef.current;
+      if (pending || current.loading || !current.cart || current.syncedCartRevision !== cartRevision
+        || document.visibilityState !== "visible"
+        || !checkoutCartMatchesShippingAddress(current.cart, shippingAddress)) return;
+      pending = true;
+      const snapshot = current.cart;
+      const epoch = requestEpoch.current;
+      void refreshShippingCart(
+        shippingAddress,
+        () => !cancelled && epoch === requestEpoch.current && stateRef.current.cart === snapshot && !stateRef.current.loading,
+        () => storeApiRequest<StoreApiCart>("cart"),
+      ).then((result) => {
+        if (result.kind === "discarded") return;
+        if (result.kind === "error") {
+          setRefreshError(result.translationKey ? t(result.translationKey) : result.message);
+          return;
+        }
+        setRefreshError(null);
+        setState((previous) => previous.cart === snapshot && !previous.loading
+          ? { ...previous, cart: result.cart }
+          : previous);
+      }).finally(() => { pending = false; });
+    }, COMMERCE_REFRESH_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [addressKey, cartRevision, pauseBackgroundRefresh, t]);
+
   return {
     ...state,
+    refreshError,
     methods: state.cart?.shipping_rates ?? [],
     totals: state.cart?.totals ?? null,
     coupons: state.cart?.coupons ?? [],

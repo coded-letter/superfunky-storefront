@@ -279,6 +279,37 @@ const storeReviews = [
     reviewer: "Bob", review: "<p>Nice</p>", rating: 4, date_created: "2026-09-28" },
 ];
 
+test("Store API discovered brand seed uses its term ID and preserves the custom archive URL", async () => {
+  const calls = transport(() => ({ data: { archive: null } }), (url) => {
+    assert.equal(url.searchParams.get("brand"), "20");
+    return [
+      storeProducts[0],
+      { ...storeProducts[1], brands: [{ id: 21, name: "Other", slug: "other" }] },
+    ];
+  });
+  const result = await commerce.getProductArchive("brand", "/marka/brand/", "URI", "pl", "PL", ["pl"], {
+    id: "store-api-term:20", databaseId: 20, name: "Brand", slug: "brand", uri: "/marka/brand/",
+  });
+  assert.equal(result.uri, "/marka/brand/");
+  assert.deepEqual(result.products.map(({ databaseId }) => databaseId), [1]);
+  assert.equal(calls.filter(({ restPage }) => restPage).length, 1);
+});
+
+test("missing WooGraphQL brand schema skips redundant identifier retries", async () => {
+  const calls = transport(
+    () => ({ errors: [{ message: 'Cannot query field "productBrand" on type "RootQuery".' }] }),
+    (url) => {
+      assert.equal(url.searchParams.get("brand"), "20");
+      return [storeProducts[0]];
+    },
+  );
+  const result = await commerce.getProductArchive("brand", "/marka/brand/", "URI", "pl", "PL", ["pl"], {
+    id: "store-api-term:20", databaseId: 20, name: "Brand", slug: "brand", uri: "/marka/brand/",
+  });
+  assert.equal(result.products.length, 1);
+  assert.equal(calls.filter(({ query }) => query).length, 1);
+});
+
 for (const taxonomy of ["category", "brand"]) {
   test(`empty WooGraphQL ${taxonomy} archive recovers assigned Store API products`, async () => {
     transport(() => ({ data: {

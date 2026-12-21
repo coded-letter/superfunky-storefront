@@ -12,9 +12,20 @@ export function injectBuildScripts(html, config) {
   const bodyContent = [gtmBody, config.bodyScripts].filter(Boolean).join("\n");
   const footerContent = config.footerScripts;
   return html
-    .replace("</head>", `${headContent ? `    ${headContent}\n` : ""}  </head>`)
-    .replace("<body>", `<body>${bodyContent ? `\n    ${bodyContent}` : ""}`)
-    .replace("</body>", `${footerContent ? `    ${footerContent}\n` : ""}  </body>`);
+    .replace("</head>", () => `${headContent ? `    ${headContent}\n` : ""}  </head>`)
+    .replace(/<body(?:\s[^>]*)?>/i, (body) => `${body}${bodyContent ? `\n    ${bodyContent}` : ""}`)
+    .replace("</body>", () => `${footerContent ? `    ${footerContent}\n` : ""}  </body>`);
+}
+
+export function injectFallbackStyles(html, asset, escapeAttribute, { hasRuntime = true } = {}) {
+  if (!asset) return html;
+  const critical = `<link rel="stylesheet" href="${escapeAttribute(asset.href)}" data-wordpress-static-style-source="${escapeAttribute(asset.sourceHash)}" />`;
+  const deferred = asset.deferredHref
+    ? hasRuntime
+      ? `<link rel="stylesheet" href="${escapeAttribute(asset.deferredHref)}" media="print" data-wordpress-deferred-style /><noscript><link rel="stylesheet" href="${escapeAttribute(asset.deferredHref)}" /></noscript>`
+      : `<link rel="stylesheet" href="${escapeAttribute(asset.deferredHref)}" />`
+    : "";
+  return html.replace("</head>", () => `    ${critical}${deferred}\n  </head>`);
 }
 
 export async function fetchDevelopmentScripts(endpoint, siteUrl, fetchImpl = fetch) {

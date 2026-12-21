@@ -1,5 +1,5 @@
 import { getContentNodeInfo } from "./contentNodes";
-import { getProductArchive, getProductByUriOrSlug, refreshSimpleArchiveSnapshot, refreshSimpleProductSnapshot, type CommerceTaxonomy } from "./commerce";
+import { getProductArchive, getProductByUriOrSlug, refreshSimpleArchiveSnapshot, refreshSimpleProductSnapshot } from "./commerce";
 import { prefetchIncrementalData, refreshIncrementalData } from "@funky/sdk/react";
 import { getAuthorArchive } from "./authors";
 import { getPageByUri } from "./pages";
@@ -8,23 +8,8 @@ import { getPostByUri } from "./posts";
 import { backendPostUriFromStorefrontPath } from "./postRoutePaths.mjs";
 import { productRouteIdentifier } from "./productRoutes";
 import { artifactRouteHydrationEnabled, warmStorefrontDocument } from "./storefrontDocumentWarmup";
-import { postTaxonomyArchiveCacheKey, resolvePostTaxonomyArchiveIdentifier, resolveTaxonomyArchiveIdentifier } from "./taxonomyRoutes";
+import { commerceTaxonomyForPath, postTaxonomyArchiveCacheKey, resolvePostTaxonomyArchiveIdentifier, resolveTaxonomyArchiveIdentifier } from "./taxonomyRoutes";
 import { COMMERCE_REFRESH_INTERVAL_MS } from "./commerceRefreshPolicy";
-
-function commerceTaxonomyForPath(pathname: string, languageCodes: readonly string[]): CommerceTaxonomy | null {
-  const segments = pathname.split("/").filter(Boolean);
-  const firstSegment = segments[0]?.toLowerCase();
-  const routeSegments = languageCodes.some((code) => code.toLowerCase() === firstSegment)
-    ? segments.slice(1)
-    : segments;
-  if (["product-category", "kategoria-produktu", "pro-cat", "pro-category"].includes(routeSegments[0])) return "category";
-  if (["product-tag", "pro-tag"].includes(routeSegments[0])) return "tag";
-  if (["brand", "product-brand"].includes(routeSegments[0])) return "brand";
-  if (routeSegments[0] === "shop" && routeSegments[1] === "category") return "category";
-  if (routeSegments[0] === "shop" && routeSegments[1] === "tag") return "tag";
-  if (routeSegments[0] === "shop" && routeSegments[1] === "brand") return "brand";
-  return null;
-}
 
 function publicArchiveForPath(
   pathname: string,

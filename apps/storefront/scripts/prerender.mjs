@@ -2,7 +2,10 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { splitInlineHydrationSeeds } from "../src/lib/inlineHydrationSeeds.mjs";
-import { replaceSiteIconLinks, renderSiteIconLinks, selfHostSiteIcon } from "./site-icon.mjs";
+import { replaceSiteIconLinks, renderSiteIconLinks, selfHostSiteIcon, siteIconRedirects, stripSiteIconLinks } from "./site-icon.mjs";
+import { brandFallbackShell } from "./shell-branding.mjs";
+import { staticImageLoadingAttributes, staticImageLoadingOptions } from "./static-image-loading.mjs";
+import { discoverStoreApiBrandRouteNodes, discoverStoreApiProductRouteNodes } from "./store-api-routes.mjs";
 import { runWithConcurrency } from "./concurrency.mjs";
 import {
 createSeedFailureBudget,
@@ -58,7 +61,8 @@ import {
 } from "./route-paths.mjs";
 import { sitemapUrl } from "./sitemap-url.mjs";
 import { renderStaticSeedContent } from "./static-seed-content.mjs";
-import { buildStaticStructuredData } from "./static-structured-data.mjs";
+import { buildStaticStructuredData, staticBreadcrumbs } from "./static-structured-data.mjs";
+import { merchantOrganization, parseMerchantPolicy } from "../src/lib/merchantPolicy.mjs";
 import { backendPostUriFromStorefrontPath } from "../src/lib/postRoutePaths.mjs";
 import { productRouteIdentifier } from "../src/lib/productRoutes.ts";
 import { postTaxonomyArchiveCacheKey, resolvePostTaxonomyArchiveIdentifier, resolveTaxonomyArchiveIdentifier } from "../src/lib/taxonomyRoutes.ts";
@@ -83,7 +87,7 @@ import { stableRouteIsAvailable } from "./route-availability.mjs";
 import { navigationDataCacheKey } from "../src/lib/navigationCacheKey.mjs";
 import { staticNavHrefMatchesRoute as matchesStaticNavigationRoute } from "./static-navigation-route.mjs";
 import { composeNetlifyRedirects, validateNetlifyHeaders, validateNetlifyRedirects } from "./netlify-config.mjs";
-import { injectBuildScripts } from "./build-scripts.mjs";
+import { injectBuildScripts, injectFallbackStyles } from "./build-scripts.mjs";
 
 const staticNavigationRuntimeSource = await readFile(
   new URL("../src/lib/staticNavigationRuntime.js", import.meta.url),
@@ -587,6 +591,7 @@ const DEFAULT_SECURITY_HEADERS = {
 
 const DEFAULT_STATIC_GENERATION_CONFIG = {
   frontendUrl: "",
+  merchantPolicy: null,
   buildBadgeId: "",
   sitemapEnabled: true,
   robotsEnabled: true,
@@ -720,18 +725,25 @@ function renderSeoHead(route, configuredSiteName = "FunkyCommerce", currency = "
     value: route.structuredSource,
     currency,
     siteName,
+    merchantPolicy: parseMerchantPolicy(staticGenerationConfig.merchantPolicy),
     absoluteUrl: (path) => frontendUrl(path, path),
   });
   tags.push(`<script data-storefront-seo type="application/ld+json">${JSON.stringify(structuredData).replaceAll("<", "\\u003c")}</script>`);
-  if (route.breadcrumbs?.length) {
+  const isHome = route.path === "/" || route.path === normalizeLanguageRoutePath("/", route.lang, configuredLanguageCodes);
+  const organization = isHome ? merchantOrganization(parseMerchantPolicy(staticGenerationConfig.merchantPolicy), siteName, effectiveSiteUrl) : undefined;
+  if (organization) {
+    tags.push(`<script data-storefront-seo type="application/ld+json">${JSON.stringify(organization).replaceAll("<", "\\u003c")}</script>`);
+  }
+  const crumbs = staticBreadcrumbs(route, configuredLanguageCodes);
+  if (crumbs.length > 1) {
     const breadcrumbData = {
       "@context": "https://schema.org",
       "@type": "BreadcrumbList",
-      itemListElement: route.breadcrumbs.map((breadcrumb, index) => ({
+      itemListElement: crumbs.map((breadcrumb, index) => ({
         "@type": "ListItem",
         position: index + 1,
         name: breadcrumb.name,
-        item: frontendUrl(breadcrumb.url),
+        ...(breadcrumb.url ? { item: frontendUrl(breadcrumb.url) } : {}),
       })),
     };
     tags.push(`<script data-storefront-seo type="application/ld+json">${JSON.stringify(breadcrumbData).replaceAll("<", "\\u003c")}</script>`);
@@ -1539,11 +1551,27 @@ async function discoverCmsRoutes({
       if (translation?.databaseId) frontPageIds.add(translation.databaseId);
     }
   }
+  const hasGraphqlBrandRoutes = discoveredNodes.some(({ node }) => node?.__typename === "ProductBrand");
   if (
     commerceRoutesAvailable
     && !discoveredNodes.some(({ node }) => COMMERCE_ROUTE_TYPES.includes(node?.__typename))
   ) {
-    discoveredNodes.push(...await discoverStoreApiProductRouteNodes());
+    discoveredNodes.push(...await discoverStoreApiProductRouteNodes(backendBaseUrl));
+  }
+  if (commerceRoutesAvailable && configuredLanguageCodes.length <= 1 && !hasGraphqlBrandRoutes) {
+    try {
+      const brands = await discoverStoreApiBrandRouteNodes(backendBaseUrl);
+      if (brands === null) {
+        console.warn("[prerender] WooCommerce Store API brand discovery is unavailable; using GraphQL routes only.");
+      } else {
+        const knownBrandIds = new Set(discoveredNodes
+          .filter(({ node }) => node?.__typename === "ProductBrand")
+          .map(({ node }) => node.databaseId));
+        discoveredNodes.push(...brands.filter(({ node }) => !knownBrandIds.has(node.databaseId)));
+      }
+    } catch (error) {
+      console.warn("[prerender] WooCommerce Store API brand discovery failed; using GraphQL routes only.", error);
+    }
   }
 
   return discoveredNodes.flatMap(({ node, connectionName }) => {
@@ -1555,6 +1583,7 @@ async function discoverCmsRoutes({
       connectionName,
       defaultLanguage,
       configuredLanguageCodes,
+      staticChromeConfig.storeName,
     );
     if (!route) return [];
     const isDefaultFrontPage = resolvedNode?.__typename === "Page"
@@ -1566,78 +1595,6 @@ async function discoverCmsRoutes({
       ? [route]
       : [route, { ...route, path: prefixedAlias, canonical: route.canonical || route.path }];
   });
-}
-
-async function discoverStoreApiProductRouteNodes() {
-  const endpoint = new URL("wp-json/wc/store/v1/products?per_page=100", backendBaseUrl);
-  const response = await fetch(endpoint, { signal: AbortSignal.timeout(20_000) });
-  if (response.status === 404) return [];
-  if (!response.ok) {
-    throw new Error(`WooCommerce Store API route discovery failed with status ${response.status}`);
-  }
-  const products = await response.json();
-  if (!Array.isArray(products)) {
-    throw new Error("WooCommerce Store API route discovery returned a non-array payload");
-  }
-  const routeNodes = products.flatMap((product) => {
-    const databaseId = Number(product?.id);
-    const name = typeof product?.name === "string" ? product.name.trim() : "";
-    const permalink = typeof product?.permalink === "string" ? product.permalink : "";
-    if (!Number.isInteger(databaseId) || databaseId <= 0 || !name || !permalink) return [];
-    let uri;
-    try {
-      uri = new URL(permalink).pathname;
-    } catch {
-      return [];
-    }
-    const productNode = {
-      connectionName: "contentNodes",
-      node: {
-        __typename: product.type === "variable" ? "VariableProduct" : "SimpleProduct",
-        databaseId,
-        title: name,
-        name,
-        slug: typeof product.slug === "string" ? product.slug : "",
-        uri,
-        date: product.date_created || null,
-        modified: product.date_modified || null,
-        image: product.images?.[0]?.src ? {
-          sourceUrl: product.images[0].src,
-          altText: product.images[0].alt || "",
-          mimeType: null,
-          mediaDetails: null,
-        } : null,
-      },
-    };
-    const categoryNodes = Array.isArray(product.categories)
-      ? product.categories.flatMap((category) => {
-          const categoryId = Number(category?.id);
-          const categoryName = typeof category?.name === "string" ? category.name.trim() : "";
-          const categorySlug = typeof category?.slug === "string" ? category.slug : "";
-          const categoryLink = typeof category?.link === "string" ? category.link : "";
-          if (!Number.isInteger(categoryId) || categoryId <= 0 || !categoryName || !categorySlug || !categoryLink) return [];
-          try {
-            return [{
-              connectionName: "terms",
-              node: {
-                __typename: "ProductCategory",
-                databaseId: categoryId,
-                name: categoryName,
-                slug: categorySlug,
-                uri: new URL(categoryLink).pathname,
-              },
-            }];
-          } catch {
-            return [];
-          }
-        })
-      : [];
-    return [productNode, ...categoryNodes];
-  });
-  return [...new Map(routeNodes.map((entry) => [
-    `${entry.node.__typename}:${entry.node.databaseId}`,
-    entry,
-  ])).values()];
 }
 
 const svgIntrinsicSizeCache = new Map();
@@ -1687,7 +1644,7 @@ async function resolveSvgIntrinsicSize(source) {
   return pendingSize;
 }
 
-async function optimizeStaticCmsHtml(html, { placeholders = false } = {}) {
+async function optimizeStaticCmsHtml(html, { placeholders = false, eagerImages = false } = {}) {
   const normalizedHtml = addDefaultCmsIconDimensions(
     rewriteStaticProxiedMediaUrls(normalizeStaticShortcodes(html, { placeholders }), {
       backendBaseUrl,
@@ -1746,15 +1703,7 @@ async function optimizeStaticCmsHtml(html, { placeholders = false } = {}) {
       const intrinsicSize = isSvg ? svgSizes.get(source) : null;
       if (intrinsicSize && !/\swidth=(["']).*?\1/i.test(optimized)) optimized += ` width="${intrinsicSize.width}"`;
       if (intrinsicSize && !/\sheight=(["']).*?\1/i.test(optimized)) optimized += ` height="${intrinsicSize.height}"`;
-      if (isPriority) {
-        optimized = optimized.replace(/\sdecoding=(["']).*?\1/gi, "");
-        optimized += ' loading="eager" fetchpriority="high" decoding="sync"';
-      } else {
-        optimized = optimized
-          .replace(/\ssrcset=(["'])(.*?)\1/gi, ' data-prerender-srcset=$1$2$1')
-          .replace(/\ssrc=(["'])(.*?)\1/gi, ' data-prerender-src=$1$2$1');
-        optimized += ' loading="lazy"';
-      }
+      optimized = staticImageLoadingAttributes(optimized, staticImageLoadingOptions(imageIndex - 1, isPriority, eagerImages));
 
       return `<img${optimized}>`;
     });
@@ -1911,11 +1860,13 @@ async function discoverCommunityRoutes() {
 
 async function renderRoute(route, { notFoundDocument = false } = {}) {
   const routeChromeConfig = staticChromeConfigurationForRoute(route);
+  const eagerImages = route.type === "Page" || route.type === "Post"
+    || /^(?:SimpleProduct|VariableProduct|ExternalProduct|GroupProduct|ProductCategory|ProductTag|ProductBrand)$/.test(route.type || "");
   const completeCmsSnapshot = route.type === "Page" && route.cmsContent
-    ? await optimizeStaticCmsHtml(route.cmsContent, { placeholders: true })
+    ? await optimizeStaticCmsHtml(route.cmsContent, { placeholders: true, eagerImages })
     : "";
   const generatedRouteSnapshot = !completeCmsSnapshot && route.source === "cms"
-    ? await optimizeStaticCmsHtml(renderGeneratedRouteSnapshot(route), { placeholders: true })
+    ? await optimizeStaticCmsHtml(renderGeneratedRouteSnapshot(route), { placeholders: true, eagerImages })
     : "";
   const routeSnapshot = completeCmsSnapshot || generatedRouteSnapshot;
   // Extract the actual LCP image from the rendered snapshot — the image that already has
@@ -2002,9 +1953,9 @@ async function renderRoute(route, { notFoundDocument = false } = {}) {
       ? `<script type="application/json" id="storefront-static-hydration-assets">${JSON.stringify(hydrationAssetUrls).replaceAll("<", "\\u003c")}</script>`
       : "",
   ].filter(Boolean);
-  if (staticSiteIconHref || routeChromeConfig.iconUrl) {
-    rendered = rendered.replace(/\s*<link\b[^>]*\brel=(["'])(?:icon|shortcut icon|apple-touch-icon)\1[^>]*>/gi, "");
-    staticHead.push(...renderSiteIconLinks(staticSiteIconHref || routeChromeConfig.iconUrl, escapeAttribute));
+  if (staticSiteIconHref || routeChromeConfig.iconUrl || staticSiteIcons.svg || staticSiteIcons.ico || staticSiteIcons.apple) {
+    rendered = stripSiteIconLinks(rendered);
+    staticHead.push(...renderSiteIconLinks(staticSiteIconHref || routeChromeConfig.iconUrl, escapeAttribute, staticSiteIcons));
   }
   if (staticHead.length) {
     rendered = rendered.replace("</head>", `    ${staticHead.join("\n    ")}\n  </head>`);
@@ -3080,6 +3031,7 @@ async function buildStaticContentHydrationAssets(routes, languages, generatedAt)
           languageCode,
           backendLanguageCode,
           configuredLanguageCodes,
+          route.storeApiTerm,
         );
       } else if (postTaxonomies.has(route.type)) {
         const taxonomy = postTaxonomies.get(route.type);
@@ -3499,7 +3451,7 @@ async function writeProjectManifest(chromeConfig) {
   }
   if (chromeConfig.tagline?.trim()) manifest.description = chromeConfig.tagline.trim();
   manifest.lang = defaultLanguage;
-  const manifestIconUrl = staticSiteIconHref || chromeConfig.iconUrl;
+  const manifestIconUrl = staticSiteIconHref || chromeConfig.iconUrl || staticSiteIcons.apple || staticSiteIcons.ico || staticSiteIcons.svg;
   if (manifestIconUrl) {
     const type = manifestIconType(manifestIconUrl);
     manifest.icons = [
@@ -3555,7 +3507,7 @@ function parseJsonSetting(value, fallback, label) {
 // Real 404 documents for Netlify: the editable CMS 404 page per language, else a branded static page.
 async function writeNotFoundPages() {
   const languages = [...new Set([defaultLanguage, ...configuredLanguageCodes])];
-  const fallbackHtml = renderFallbackNotFoundHtml({
+  const fallbackHtml = replaceSiteIconLinks(renderFallbackNotFoundHtml({
     siteName: staticChromeConfig.storeName,
     iconUrl: staticSiteIconHref || staticChromeConfig.iconUrl,
     lang: defaultLanguage,
@@ -3566,10 +3518,12 @@ async function writeNotFoundPages() {
       staticChromeConfig.themeMaxWidthPx,
       staticChromeConfig.themeRadiusPx,
     ),
-  });
+  }), staticSiteIconHref || staticChromeConfig.iconUrl, escapeAttribute, staticSiteIcons);
   for (const language of languages) {
     const cmsRoute = selectCmsNotFoundRoute(routes, language, defaultLanguage);
-    const html = cmsRoute ? await renderRoute(cmsRoute, { notFoundDocument: true }) : fallbackHtml;
+    const html = cmsRoute
+      ? await renderRoute(cmsRoute, { notFoundDocument: true })
+      : injectBuildScripts(injectFallbackStyles(fallbackHtml, staticStyleAsset, escapeAttribute, { hasRuntime: false }), staticGenerationConfig);
     const isDefault = language === defaultLanguage;
     const target = isDefault ? "404.html" : `${language}/404.html`;
     if (!isDefault && !cmsRoute) continue;
@@ -3604,11 +3558,8 @@ function renderRedirects(appleMerchantFileEnabled) {
   const opaqueMediaProxy = [...publicMediaProxyRoutes]
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([publicPath, target]) => `${publicPath}  ${target}  200!`);
-  const configuredIcon = staticSiteIconHref || staticChromeConfig.iconUrl;
   // Crawlers request these root paths directly, bypassing the page's <link> tags.
-  const siteIconProxy = configuredIcon && !/\s/.test(configuredIcon)
-    ? ["/favicon.ico", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/icons/app/apple-touch-icon.png", "/icons/app/icon.svg", "/icons/app/icon-192.png", "/icons/app/icon-512.png", "/icons/app/maskable-512.png"].map((path) => `${path}  ${configuredIcon}  200!`)
-    : [];
+  const siteIconProxy = siteIconRedirects(staticSiteIconHref || staticChromeConfig.iconUrl, staticSiteIcons);
   return composeNetlifyRedirects(staticGenerationConfig.netlifyRedirects, [
     "/login  /auth  301",
     ...homepageAliasRules(configuredLanguageCodes.length > 1 ? configuredLanguageCodes : []),
@@ -3723,9 +3674,9 @@ try {
 
 let staticChromeConfig = DEFAULT_STATIC_CHROME;
 let staticSiteIconHref = "";
+let staticSiteIcons = { svg: "", ico: "", apple: "" };
 try {
   staticChromeConfig = await discoverStaticChrome();
-  staticSiteIconHref = await selfHostSiteIcon(staticChromeConfig.iconUrl, outputDirectory);
 } catch (error) {
   if (artifactConfig.delivery === "static-first" && isBackendTimeoutError(error)) {
     throw error;
@@ -3734,6 +3685,19 @@ try {
     `Static chrome discovery skipped: ${error instanceof Error ? error.message : String(error)}`,
   );
 }
+const configuredIcons = {
+  svg: safeStaticMediaUrl(staticGenerationConfig.faviconSvgUrl),
+  ico: safeStaticMediaUrl(staticGenerationConfig.faviconIcoUrl),
+  apple: safeStaticMediaUrl(staticGenerationConfig.appleTouchUrl),
+};
+const [baseIcon, svgIcon, icoIcon, appleIcon] = await Promise.all([
+  selfHostSiteIcon(staticChromeConfig.iconUrl, outputDirectory),
+  selfHostSiteIcon(configuredIcons.svg, outputDirectory, fetch, "site-favicon-svg"),
+  selfHostSiteIcon(configuredIcons.ico, outputDirectory, fetch, "site-favicon-ico"),
+  selfHostSiteIcon(configuredIcons.apple, outputDirectory, fetch, "site-apple-touch"),
+]);
+staticSiteIconHref = baseIcon;
+staticSiteIcons = { svg: svgIcon || configuredIcons.svg, ico: icoIcon || configuredIcons.ico, apple: appleIcon || configuredIcons.apple };
 const staticStyleAsset = await buildStaticStyleAsset(staticChromeConfig);
 // The WordPress backend host must never become the public canonical/sitemap origin; crawlers would index it.
 function isBackendHostUrl(value) {
@@ -3934,7 +3898,19 @@ await runWithConcurrency(routes, 6, async (route) => {
 
 await writeFile(
   resolve(outputDirectory, "app-shell.html"),
-  replaceSiteIconLinks(template, staticSiteIconHref || staticChromeConfig.iconUrl, escapeAttribute),
+  injectBuildScripts(
+    injectFallbackStyles(
+      replaceSiteIconLinks(
+        brandFallbackShell(template, staticChromeConfig.storeName, staticChromeConfig.tagline, escapeAttribute),
+        staticSiteIconHref || staticChromeConfig.iconUrl,
+        escapeAttribute,
+        staticSiteIcons,
+      ),
+      staticStyleAsset,
+      escapeAttribute,
+    ),
+    staticGenerationConfig,
+  ),
 );
 await writeNotFoundPages();
 

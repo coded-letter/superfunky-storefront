@@ -4,7 +4,7 @@ import { createServer as createHttpServer } from "node:http";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import { fetchDevelopmentScripts, injectBuildScripts } from "./build-scripts.mjs";
+import { fetchDevelopmentScripts, injectBuildScripts, injectFallbackStyles } from "./build-scripts.mjs";
 
 const config = {
   gtmContainerId: "GTM-TEST123",
@@ -20,6 +20,22 @@ test("script injection preserves head, body, footer, and GTM placement", () => {
   assert.match(html, /<body>[\s\S]*googletagmanager\.com\/ns\.html[\s\S]*window\.bodyExample[\s\S]*<main>/);
   assert.match(html, /<\/main>[\s\S]*window\.footerExample[\s\S]*<\/body>/);
   assert.doesNotMatch(injectBuildScripts("<head></head><body></body>", { gtmContainerId: "invalid" }), /googletagmanager/);
+});
+
+test("fallback documents receive global CSS and scripts once in their intended locations", () => {
+  const asset = { href: "/critical.css", deferredHref: "/deferred.css", sourceHash: "hash" };
+  const escape = (value) => value;
+  const scripts = { headScripts: "<script>window.value='$&';</script>", bodyScripts: "<b>body</b>", footerScripts: "<b>footer</b>" };
+  const template = "<html><head></head><body class=\"fallback\"><main></main></body></html>";
+  const html = injectBuildScripts(injectFallbackStyles(template, asset, escape), scripts);
+  assert.equal((html.match(/critical\.css/g) || []).length, 1);
+  assert.match(html, /<head>[\s\S]*critical\.css[\s\S]*window\.value='\$&';[\s\S]*<\/head>/);
+  assert.match(html, /<body class="fallback">[\s\S]*<b>body<\/b>[\s\S]*<main>/);
+  assert.match(html, /<\/main>[\s\S]*<b>footer<\/b>[\s\S]*<\/body>/);
+  assert.match(html, /media="print" data-wordpress-deferred-style/);
+  const notFound = injectFallbackStyles(template, asset, escape, { hasRuntime: false });
+  assert.doesNotMatch(notFound, /media="print"/);
+  assert.match(notFound, /deferred\.css/);
 });
 
 test("backend discovery reports HTTP, GraphQL, and malformed configuration errors", async () => {

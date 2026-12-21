@@ -32,6 +32,7 @@ export type OrderConfirmation = {
   totals: CapturedOrderTotals;
   coupons: string[];
   shippingMethod?: string;
+  shippingEstimate?: string;
 };
 
 type CreateOrderConfirmationInput = {
@@ -49,6 +50,7 @@ type CreateOrderConfirmationInput = {
   total: number;
   coupons: string[];
   shippingMethod?: string;
+  shippingEstimate?: string;
 };
 
 export function createOrderConfirmation(input: CreateOrderConfirmationInput): OrderConfirmation {
@@ -76,6 +78,7 @@ export function createOrderConfirmation(input: CreateOrderConfirmationInput): Or
     },
     coupons: [...input.coupons],
     shippingMethod: input.shippingMethod,
+    shippingEstimate: input.shippingEstimate,
   };
 }
 

@@ -7,14 +7,14 @@ import {
   prerenderRouteDirectoryPath,
 } from "./route-paths.mjs";
 
-test("product taxonomies emit CollectionPage even when CMS SEO incorrectly requests Product", () => {
-  for (const type of ["ProductCategory", "ProductTag", "ProductBrand"]) {
+test("taxonomy archives emit CollectionPage even when CMS SEO incorrectly requests Product", () => {
+  for (const type of ["Category", "Tag", "ProductCategory", "ProductTag", "ProductBrand"]) {
     const route = cmsRouteFromNode({
       __typename: type, name: "Collection", uri: "/product-category/collection/",
       seo: { opengraphType: "product", schema: { pageType: ["Product"], articleType: ["Product"] } },
     }, "terms");
     assert.equal(route.schemaType, "CollectionPage");
-    assert.equal(route.opengraphType, "website");
+    if (type.startsWith("Product")) assert.equal(route.opengraphType, "website");
   }
   assert.equal(cmsRouteFromNode({ __typename: "SimpleProduct", title: "Product", uri: "/product/item/" }, "contentNodes").schemaType, "Product");
 });
@@ -68,6 +68,23 @@ test("prerender includes backend-provided custom taxonomy URIs", () => {
     )?.path,
     "/pro-tag/summer-sale",
   );
+  assert.equal(
+    cmsRouteFromNode({ __typename: "ProductBrand", name: "Acme", uri: "/product-brand/acme/" }, "terms")?.path,
+    "/product-brand/acme",
+  );
+});
+
+test("fallback product metadata uses the configured store name", () => {
+  const route = cmsRouteFromNode(
+    { __typename: "ProductCategory", name: "Oliwa", uri: "/kategoria-produktu/oliwa/" },
+    "terms", "pl", ["pl"], "SnackGO",
+  );
+  assert.equal(route.title, "Oliwa | SnackGO");
+  assert.equal(route.description, "Discover this product or collection on SnackGO.");
+  assert.equal(cmsRouteFromNode({
+    __typename: "SimpleProduct", name: "Oil", uri: "/sklep/oil/",
+    seo: { title: "Custom SEO title", metaDesc: "Custom SEO description" },
+  }, "contentNodes", "pl", ["pl"], "SnackGO").title, "Custom SEO title");
 });
 
 test("prerender includes every routable WooCommerce product type", () => {
@@ -135,6 +152,18 @@ test("prerender emits posts at the canonical storefront blog route", () => {
     )?.path,
     "/pl/blog/wtyczki",
   );
+});
+
+test("post routes preserve the content headline separately from SEO and social titles", () => {
+  const route = cmsRouteFromNode({
+    __typename: "Post",
+    title: "Visible story",
+    uri: "/story/",
+    seo: { title: "SEO title", opengraphTitle: "Social title" },
+  }, "contentNodes", "en", ["en"], "Shop");
+  assert.equal(route.contentTitle, "Visible story");
+  assert.equal(route.title, "SEO title");
+  assert.equal(route.opengraphTitle, "Social title");
 });
 
 test("prerender preserves canonical multilingual CMS URIs", () => {

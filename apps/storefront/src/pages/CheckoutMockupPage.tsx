@@ -412,9 +412,10 @@ export function CheckoutMockupPage() {
     coupons: backendCoupons,
     loading: shippingLoading,
     error: shippingError,
+    refreshError: shippingRefreshError,
     adoptCart: adoptCheckoutCart,
     selectMethod: selectCheckoutShippingMethod,
-  } = useCheckoutCart(billingStoreAddress, deliveryStoreAddress, cartRevision, items);
+  } = useCheckoutCart(billingStoreAddress, deliveryStoreAddress, cartRevision, items, orderSubmitting);
   const isCodAvailable = isCheckoutPaymentMethodAvailable(
     checkoutCart,
     "cod",
@@ -817,6 +818,8 @@ export function CheckoutMockupPage() {
     setOrderSubmitting(false);
 
     if (result.ok) {
+      const verifiedShipping = mapShippingOptionsToDisplayMethods(syncResult.cart.shipping_rates, [], syncResult.cart.totals.currency_minor_unit, false, t)
+        .find((method) => method.selected);
       const confirmation = createOrderConfirmation({
         mode: shouldHideShipping ? "digital" : "physical",
         order: result.order,
@@ -831,7 +834,8 @@ export function CheckoutMockupPage() {
         tax: taxValue,
         total: totalValue,
         coupons: appliedCoupons,
-        shippingMethod: shouldHideShipping ? undefined : selectedShipping?.label,
+        shippingMethod: shouldHideShipping ? undefined : verifiedShipping?.label,
+        shippingEstimate: shouldHideShipping || !verifiedShipping?.hasDeliveryEstimate ? undefined : verifiedShipping.eta,
       });
       completeAbandonedCartCapture();
       saveOrderConfirmation(confirmation);
@@ -858,6 +862,7 @@ export function CheckoutMockupPage() {
       : FALLBACK_SHIPPING_METHODS,
     checkoutTotals?.currency_minor_unit ?? 0,
     storeApiPricesIncludeTax(checkoutCart?.items),
+    t,
   );
   const unitPrices = storeApiUnitPrices(checkoutCart, items);
   useEffect(() => {
@@ -1572,6 +1577,9 @@ export function CheckoutMockupPage() {
                   <p className="m-0 text-xs text-amber-600 dark:text-amber-400">
                     {shippingError}
                   </p>
+                ) : null}
+                {!shippingError && shippingRefreshError ? (
+                  <p className="m-0 text-xs text-amber-600 dark:text-amber-400" role="status">{shippingRefreshError}</p>
                 ) : null}
                 {!shippingLoading && !shippingError && displayShippingMethods.length === 0 ? (
                   <p className="m-0 text-xs text-amber-600 dark:text-amber-400">

@@ -73,18 +73,37 @@ const liveArchive = {
 
 test("simple product refresh requests only commerce fields and merges live values", async () => {
   let query = "";
-  const result = await refreshSimpleProductSnapshot(detail, "/sklep/waffle/", "pl", async <T>(text: string, vars: Record<string, unknown>) => {
+  const cached = { ...detail, related: [card], upsells: [card], crossSells: [card] };
+  const result = await refreshSimpleProductSnapshot(cached, "/sklep/waffle/", "pl", async <T>(text: string, vars: Record<string, unknown>) => {
     query = text;
     assert.deepEqual(vars, { id: "1" });
     return { data: { product: live } as T };
   });
+
   assert.ok(result);
   assert.equal(result.descriptionHtml, "Saved content");
   assert.equal(result.card.priceAmount, 8);
   assert.equal(result.card.stockQuantity, 3);
   assert.deepEqual(result.currencyPrices, { EUR: 2 });
   assert.equal(result.sku, "new-sku");
+  assert.equal(result.related, cached.related);
+  assert.equal(result.upsells, cached.upsells);
+  assert.equal(result.crossSells, cached.crossSells);
   assert.doesNotMatch(query, /reviews|related|gallery|description/i);
+});
+
+test("simple product refresh updates shipping applicability without penalizing old seeds", async () => {
+  const cached = { ...detail, requiresShipping: true };
+  const updated = await refreshSimpleProductSnapshot(cached, "/sklep/waffle/", "pl", async <T>(query: string) => {
+    assert.match(query, /funkycommerceRequiresShipping/);
+    return { data: { product: { ...live, funkycommerceRequiresShipping: false } } as T };
+  });
+  assert.equal(updated?.requiresShipping, false);
+  const legacy = await refreshSimpleProductSnapshot(detail, "/sklep/waffle/", "pl", async <T>(query: string) => {
+    assert.doesNotMatch(query, /funkycommerceRequiresShipping/);
+    return { data: { product: live } as T };
+  });
+  assert.equal(legacy?.requiresShipping, null);
 });
 
 test("archive refresh batches products and preserves saved presentation", async () => {
@@ -112,6 +131,25 @@ test("archive refresh retains unchanged cards and changes only affected commerce
   assert.notEqual(changed?.products[0], card);
   assert.equal(changed?.products[0].inStock, false);
   assert.equal(changed?.products[0].priceAmount, card.priceAmount);
+});
+
+test("brand refresh validates identity and membership while updating only commerce fields", async () => {
+  const brand: CmsProductArchive = { ...archive, taxonomy: "brand", slug: "acme", uri: "/product-brand/acme/", languageCode: "pl" };
+  const term = { ...liveArchive, uri: brand.uri };
+  const expected = { taxonomy: "brand" as const, identifier: brand.uri, idType: "URI" as const, languageCode: "pl" };
+  const result = await refreshSimpleArchiveSnapshot(brand, async <T>(query: string, vars: Record<string, unknown>) => {
+    assert.match(query, /archive: productBrand\(/);
+    assert.deepEqual(vars, { archiveId: "acme", id0: "1" });
+    return { data: { archive: term, p0: live } as T };
+  }, expected);
+  assert.equal(result?.taxonomy, "brand");
+  assert.equal(result?.descriptionHtml, brand.descriptionHtml);
+  assert.equal(result?.products[0].priceAmount, 8);
+  assert.equal(result?.products[0].stockQuantity, 3);
+  assert.equal(await refreshSimpleArchiveSnapshot(brand, async <T>() => ({
+    data: { archive: { ...term, products: { nodes: [{ databaseId: 2 }], pageInfo: { hasNextPage: false } } }, p0: live } as T,
+  }), expected), null);
+  assert.equal(await refreshSimpleArchiveSnapshot(brand, undefined, { ...expected, identifier: "/product-brand/other/" }), null);
 });
 
 test("archive refresh rejects changed, incomplete, duplicate, or mismatched membership", async () => {

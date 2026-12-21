@@ -134,7 +134,7 @@ test("top-level wide/full and nested Group alignment semantics stay explicit", (
     assert.match(css, /\.entry-content\s*>\s*\.alignfull,[\s\S]{0,180}?\{[\s\S]*?inline-size:\s*100vw\s*!important/);
     assert.match(css, /\.entry-content\s*>\s*\.wp-content-fragment\s*>\s*\.alignfull/);
     assert.match(css, /\.alignfull \.alignfull\s*\{[\s\S]*?inline-size:\s*100%\s*!important/);
-    assert.match(css, /\.alignfull \.alignwide\s*\{[\s\S]*?margin-inline:\s*auto\s*!important/);
+    assert.match(css, /\.alignfull \.alignwide\s*\{\s*max-inline-size:\s*min\(100%,\s*var\(--funky-content-max-width,\s*1280px\)\);[\s\S]*?margin-inline:\s*auto\s*!important/);
     assert.match(css, /\.wp-block-group\.is-layout-constrained\s*>\s*:not\(\.alignwide\):not\(\.alignfull\)/);
     assert.match(css, /--wp--style--global--content-size:\s*var\(--funky-content-max-width,\s*1280px\)/);
     assert.match(css, /max-inline-size:\s*var\(--wp--style--global--content-size,\s*var\(--funky-content-max-width,\s*1280px\)\)/);

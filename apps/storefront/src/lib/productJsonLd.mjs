@@ -102,40 +102,34 @@ export function buildOffers(card, variations, { currency, url }) {
     priceCurrency: currency,
     availability,
     url,
-    itemCondition: "https://schema.org/NewCondition",
   };
 }
 
-export function buildProductStructuredData({ base, product, currency }) {
+export function buildProductStructuredData({ base, product, currency, merchantPolicy }) {
   const card = product?.card;
   if (!card) return base;
   const brand = product.brands?.[0]?.name;
-  const images = (product.gallery || []).map((item) => item.sourceUrl).filter(Boolean);
+  const images = [...new Set([card.imageUrl, ...(product.gallery || []).map((item) => item.sourceUrl)].filter(Boolean))];
+  const offers = buildOffers(card, card.variations, { currency, url: base.url });
+  if (offers?.["@type"] === "Offer" && card.commerceProductType === "simple" && product.requiresShipping === true && merchantPolicy?.shipping?.length) {
+    const matchingRates = merchantPolicy.shipping.filter((detail) => detail?.shippingRate?.currency === offers.priceCurrency);
+    if (matchingRates.length) offers.shippingDetails = matchingRates;
+  }
   return {
     ...base,
     "@type": "Product",
     name: product.name || base.name,
-    sku: product.sku || undefined,
+    sku: product.sku?.trim() || undefined,
+    productID: product.sku?.trim() || base.url || undefined,
     image: images.length ? images : base.image,
     brand: brand ? { "@type": "Brand", name: brand } : undefined,
     category: product.categories?.[0]?.name || undefined,
-    offers: buildOffers(card, card.variations, { currency, url: base.url }),
+    offers,
     aggregateRating: aggregateRatingFor(card.engagementRating, product.reviews),
     review: reviewNodes(product.reviews).length ? reviewNodes(product.reviews) : undefined,
   };
 }
 
-// Google rejects aggregateRating on Article/BlogPosting; it is valid on a CreativeWorkSeries the post belongs to.
-export function withPostRating(node, post) {
-  const rating = aggregateRatingFor(post?.engagementRating, post?.comments);
-  if (!rating) return node;
-  const series = {
-    "@type": "CreativeWorkSeries",
-    name: node.headline || node.name || post?.title,
-    url: node.url || undefined,
-    aggregateRating: rating,
-  };
-  const existing = node.isPartOf;
-  const parts = Array.isArray(existing) ? existing : existing ? [existing] : [];
-  return { ...node, aggregateRating: undefined, isPartOf: [...parts, series] };
+export function withPostRating(node) {
+  return { ...node, aggregateRating: undefined };
 }

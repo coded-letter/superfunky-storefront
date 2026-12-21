@@ -423,6 +423,7 @@ export type StoreApiShippingMethod = {
   name: string;
   description?: string;
   delivery_time?: string;
+  meta_data?: Array<{ key: string; value: unknown }>;
   price: string;
   taxes?: string;
   choice_disabled?: boolean;

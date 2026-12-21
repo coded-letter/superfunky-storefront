@@ -1374,6 +1374,7 @@ html[data-storefront-checkout="true"] .storefront-recent-orders {
 
   /* Wide content nested in a full background returns to the shell's inner cap. */
   .funky-main .wp-site-blocks.entry-content .alignfull .alignwide {
+    max-inline-size: min(100%, var(--funky-content-max-width, 1280px));
     margin-inline: auto !important;
   }
 

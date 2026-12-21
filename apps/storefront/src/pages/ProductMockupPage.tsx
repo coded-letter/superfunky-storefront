@@ -268,17 +268,14 @@ function ProductTemplate({ product, liveReady, refreshError, priceChanged }: { p
         twitterTitle={product.seo.twitterTitle || undefined}
         twitterDescription={product.seo.twitterDescription || undefined}
         schema={{ pageType: product.seo.pageType || "ItemPage" }}
-        refineJsonLd={(node) => {
-          const structured = buildProductStructuredData({ base: node, product, currency: baseCurrency });
-          return liveReady ? structured : { ...structured, offers: undefined };
-        }}
+        refineJsonLd={(node) => buildProductStructuredData({ base: node, product, currency: baseCurrency, merchantPolicy: navigationData?.storefrontConfig.merchantPolicy })}
         breadcrumbs={product.seo.breadcrumbs}
         translations={product.translations.map((translation) => ({
           languageCode: translation.languageCode,
           url: translation.uri,
         }))}
       />
-      <Breadcrumbs items={breadcrumbs} includeStructuredData={false} />
+      <Breadcrumbs items={breadcrumbs} includeStructuredData={product.seo.breadcrumbs.length < 2} />
 
       <ProductPageLayoutShell
         layout={productPageLayout}

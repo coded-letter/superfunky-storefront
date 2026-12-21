@@ -1345,6 +1345,7 @@ export function OrderSuccessShortcode({ attributes }: ShortcodeProps) {
             label={t(resolvedMode === "digital" ? "order_success.details.order" : "order_success.details.delivery_payment")}
           >
             {confirmation.shippingMethod ? <>{confirmation.shippingMethod}<br /></> : null}
+            {confirmation.shippingEstimate ? <>{confirmation.shippingEstimate}<br /></> : null}
             {paymentLabel}
             {orderCurrency ? <><br />{t("order_success.currency")}: {orderCurrency}</> : null}
             {confirmation.billingEmail ? <><br />{t("order_success.receipt")}: {confirmation.billingEmail}</> : null}

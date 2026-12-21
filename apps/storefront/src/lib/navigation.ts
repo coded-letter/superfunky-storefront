@@ -35,6 +35,7 @@ import {
   type CompatibleBrandingQueryResult,
 } from "./compatibleBranding.ts";
 import { hasOnlyKnownNavigationResolverErrors } from "./navigationCompatibility.ts";
+import { parseMerchantPolicy, type MerchantPolicy } from "./merchantPolicy.mjs";
 
 type RawMenu = {
   id: string;
@@ -47,12 +48,16 @@ type RawMenu = {
   } | null;
 };
 
+type RawStorefrontConfiguration = Omit<StorefrontConfiguration, "merchantPolicy"> & {
+  merchantPolicy?: string | MerchantPolicy | null;
+};
+
 type NavigationQueryResult = {
   menus: {
     nodes: RawMenu[];
   } | null;
   languages: { code: string; name: string; slug: string }[] | null;
-  storefrontConfig: StorefrontConfiguration | null;
+  storefrontConfig: RawStorefrontConfiguration | null;
   uiStrings: string | null;
 };
 
@@ -214,6 +219,7 @@ export type StorefrontLayoutConfiguration = {
 
 export type StorefrontConfiguration = {
   baseCurrency: string;
+  merchantPolicy?: MerchantPolicy | null;
   rateMode: string;
   currencies: CurrencyOption[];
   defaultCustomerCountry?: string | null;
@@ -575,6 +581,7 @@ const NAVIGATION_QUERY = /* GraphQL */ `
     uiStrings: funkycommerceUiStrings(language: $language)
     storefrontConfig: funkycommerceStorefrontConfig(language: $language) {
       baseCurrency
+      merchantPolicy
       rateMode
       currencies {
         code
@@ -990,6 +997,7 @@ const NAVIGATION_COMPATIBILITY_FIELDS = [
  "copyrightText",
  "themeCredit",
  "showThemeCredit",
+ "merchantPolicy",
  "quickView",
  "productPresentation",
  "codeHighlighting",
@@ -1001,6 +1009,7 @@ const NAVIGATION_COMPATIBILITY_FIELDS = [
 ] as const;
 
 const NAVIGATION_ROLLING_LEAF_FIELDS = [
+  "merchantPolicy",
   "quietSeconds",
   "openLinksInNewTab",
   "soundsEnabled",
@@ -1431,10 +1440,11 @@ function clampConfigurationInteger(
   return Number.isInteger(value) ? Math.max(min, Math.min(max, Number(value))) : fallback;
 }
 
-export function normalizeStorefrontConfiguration(configuration: StorefrontConfiguration | null): StorefrontConfiguration {
+export function normalizeStorefrontConfiguration(configuration: RawStorefrontConfiguration | null): StorefrontConfiguration {
   if (!configuration) return DEFAULT_STOREFRONT_CONFIGURATION;
   return {
     baseCurrency: configuration.baseCurrency || DEFAULT_STOREFRONT_CONFIGURATION.baseCurrency,
+    merchantPolicy: parseMerchantPolicy(configuration.merchantPolicy),
     rateMode: configuration.rateMode || DEFAULT_STOREFRONT_CONFIGURATION.rateMode,
     currencies: Array.isArray(configuration.currencies) && configuration.currencies.length
       ? configuration.currencies

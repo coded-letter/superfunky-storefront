@@ -7,6 +7,7 @@ import {
 } from "./searchMapping.ts";
 import {
   COMPATIBLE_SEARCH_QUERY,
+  compatibleSearchQuery,
   isLegacyCommunityMemberSearchSchema,
   isSearchCompatibilitySchemaError,
   LEGACY_SEARCH_QUERY,
@@ -14,6 +15,24 @@ import {
   SINGLE_LANGUAGE_SEARCH_QUERY,
 } from "./searchQuery.ts";
 import { searchWordPressRest } from "./searchRest.ts";
+
+test("search compatibility drops only missing optional roots and retains product search", () => {
+  const query = compatibleSearchQuery(SEARCH_QUERY, [
+    { message: 'Cannot query field "communityPosts" on type "RootQuery".' },
+    { message: 'Cannot query field "communityTags" on type "RootQuery".' },
+    { message: 'Cannot query field "communityMembers" on type "RootQuery".' },
+    { message: 'Cannot query field "productBrands" on type "RootQuery".' },
+  ]);
+  assert.ok(query);
+  assert.match(query, /products\(first: 6, where: \{ search: \$search, language: \$language \}\)/);
+  assert.match(query, /productCategories\(/);
+  assert.doesNotMatch(query, /communityPosts|communityTags|communityMembers|productBrands/);
+  const noLanguage = compatibleSearchQuery(query, [{ message: 'Unknown type "LanguageCodeFilterEnum".' }]);
+  assert.ok(noLanguage);
+  assert.doesNotMatch(noLanguage, /\$language/);
+  assert.match(noLanguage, /products\(first: 6, where: \{ search: \$search \}\)/);
+  assert.equal(compatibleSearchQuery(SEARCH_QUERY, [{ message: "Backend unavailable" }]), null);
+});
 
 const backend = readFileSync(
   new URL("../../../../../backend/wordpress/themes/free/funkycommerce-headless/inc/community.php", import.meta.url),
@@ -87,7 +106,7 @@ test("maps every searchable archive family to canonical storefront routes", () =
   const byType = new Map(results.map((result) => [result.type, result]));
 
   assert.equal(byType.get("product")?.title, "Orbit & Bag");
-  assert.equal(byType.get("product")?.href, "/product/orbit-bag");
+  assert.equal(byType.get("product")?.href, "/product/orbit-bag/");
   assert.equal(byType.get("post")?.href, "/en/blog/orbit-story");
   assert.equal(byType.get("post_category")?.href, "/blog/category/guides");
   assert.equal(byType.get("post_tag")?.href, "/blog/tag/orbit");
@@ -101,6 +120,27 @@ test("maps every searchable archive family to canonical storefront routes", () =
   assert.equal(results.filter(({ href }) => href.replace(/\/+$/, "") === "/product/orbit-bag").length, 1);
   assert.equal(results.some(({ title }) => title === "Private Orbit"), false);
   assert.equal(results.some(({ title }) => title === "Malformed Orbit"), false);
+});
+
+test("search preserves backend product and taxonomy permalink bases and nested paths", () => {
+  const data = {
+    products: { nodes: [node("product", "Oil", "oil", "/sklep/oliwa/")] },
+    productCategories: { nodes: [node("category", "Oil", "oil", "/kategoria-produktu/jedzenie/oliwa/")] },
+    productTags: { nodes: [node("tag", "Oil", "oil", "/etykieta-produktu/oliwa/")] },
+    productBrands: { nodes: [node("brand", "Oil", "oil", "/product-brand/oliwa/")] },
+  } as StorefrontSearchQueryResult;
+  const paths = mapStorefrontSearchResults(data, "oil", "pl").map(({ href }) => href);
+  assert.deepEqual(paths, ["/sklep/oliwa/", "/kategoria-produktu/jedzenie/oliwa/", "/etykieta-produktu/oliwa/", "/product-brand/oliwa/"]);
+});
+
+test("search rejects backend product paths that a browser could interpret as external", () => {
+  const data = {
+    products: { nodes: [
+      node("one", "One", "one", "/\\external.example/path"),
+      node("two", "Two", "two", "/\n/external.example/path"),
+    ] },
+  } as StorefrontSearchQueryResult;
+  assert.deepEqual(mapStorefrontSearchResults(data, "x", "en").map(({ href }) => href), ["/product/one", "/product/two"]);
 });
 
 test("search debounce survives runtime callback churn", () => {
@@ -270,7 +310,7 @@ test("search results keep the language prefix for non-default routes only", () =
       .map(({ href }) => href)
       .sort();
 
-  assert.deepEqual(hrefs("pl"), ["/pl/o-nas/", "/pl/product/torba", "/pl/shop/category/akcesoria"]);
+  assert.deepEqual(hrefs("pl"), ["/pl/o-nas/", "/pl/product/torba/", "/pl/shop/category/akcesoria"]);
   // Results that explicitly belong to another configured language are filtered out.
   assert.deepEqual(hrefs("en"), ["/shop/category/akcesoria"]);
 });

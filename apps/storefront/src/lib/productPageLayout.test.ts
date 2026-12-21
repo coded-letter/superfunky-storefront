@@ -30,7 +30,7 @@ test("product purchase controls remain usable during background refresh", () => 
   assert.match(productPage, /liveReady && isCrossSellStudio/);
   assert.match(productPage, /liveReady && productPageLayout === "studio" && showStudioRelatedProductsUnderMeta/);
   assert.match(productPage, /!liveReady \|\| \(productPageLayout === "studio"/);
-  assert.match(productPage, /liveReady \? structured : \{ \.\.\.structured, offers: undefined \}/);
+  assert.match(productPage, /refineJsonLd=\{\(node\) => buildProductStructuredData\(\{ base: node, product, currency: baseCurrency, merchantPolicy:/);
   assert.match(productPage, /refreshError \? \(/);
   assert.doesNotMatch(productPage, /product\.saved_price_notice/);
 });

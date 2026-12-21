@@ -70,6 +70,23 @@ existing `/wp-content/uploads/` URLs then proxy to that installation's uploads
 directory. The original filenames, including any numeric suffix, are preserved;
 the files remain on WordPress and are not copied into the storefront build.
 
+Posts with a named first category and a resolvable category URL identify that category
+as a shared `CreativeWorkSeries` in Article JSON-LD. Article ratings are not presented
+as ratings of the whole category. Posts without a usable first category omit the series.
+Article headlines use the post title independently of custom SEO and social titles.
+Pages without an SEO-plugin breadcrumb trail use their visible Home/page trail for
+structured data. Language alternates do not infer an `x-default` destination.
+When no SEO description is set, pages use the first suitable text paragraph when
+available; scripts, hidden paragraphs, and paragraphs containing shortcodes are skipped.
+Custom header, body-start, and footer scripts are injected into generated route and
+fallback documents at build time; rebuild after changing those settings.
+
+Static product, product-taxonomy, page, and post snapshots expose image URLs to the
+browser immediately. The first four images and the selected priority image load eagerly;
+the browser natively lazy-loads the rest according to its viewport. Only the priority
+image receives high fetch priority. Original-image fallback is retained if optimization
+fails. This limits eager requests without depending on JavaScript to activate images.
+
 The same route inventory powers the visitor-facing `/sitemap` directory and the
 crawler-facing `/sitemap.xml`. Every public CMS route remains listed even when a
 site-wide SEO plugin applies temporary `noindex` metadata; that metadata is still
@@ -94,6 +111,47 @@ post ID and modification time must match; older artifacts without a comparable
 timestamp, changed posts, and missing assets fall back to live data. Post data is
 revalidated in the background. This post match does not establish that all related
 data, such as comments or SEO, is unchanged.
+
+Product brand archives use the same generated seeds and background commerce refresh
+as product categories and tags, including canonical `/product-brand/` archive paths.
+For single-language stores, the build also discovers brand permalinks from the WooCommerce
+Store API when GraphQL does not expose them. Store API product discovery is paginated.
+Configured SVG and ICO favicons and Apple touch icons are included in generated pages,
+the fallback shell, and root icon rewrites; the general branding icon remains the fallback.
+With a matching theme, content search uses the theme's bounded public title-and-slug
+endpoint while taxonomy and profile suggestions retain their existing search providers.
+Older themes fall back to their legacy search, which may search content bodies.
+Product JSON-LD retains the last known offer during hydration or a failed refresh and
+updates when fresh product data arrives. Like visible saved prices, that offer can be
+stale until revalidation; checkout still verifies current cart prices.
+Product structured data includes known featured and gallery images without assuming
+item condition. Its `productID` uses the SKU when present and the canonical product
+URL otherwise; this does not assert a GTIN or manufacturer part number. Article and
+author profile details are shared between static and
+interactive rendering. Breadcrumb schema uses storefront URLs and falls back to the
+visible trail when the CMS provides no complete SEO trail. Newly generated WordPress
+artifacts mark their SEO tags for replacement when the storefront takes over; existing
+artifacts need regeneration to receive the marker.
+WordPress product artifacts also expose known brand, review rating, images, stock and
+priced variation ranges in Product structured data.
+Post ratings remain visible on the page but are not attached to an Article or to an
+invented CreativeWorkSeries in structured data. Product ratings are unaffected.
+
+### Checkout delivery estimates
+
+For a WooCommerce shipping zone, edit an individual shipping method and optionally
+enter both minimum and maximum delivery times in business days, including handling.
+Leave both blank to omit the estimate. The estimate travels with the selected
+shipping rate and is saved as shipping-item metadata on the order; the checkout
+confirmation also displays the selected estimate. Checkout formats configured
+ranges in the selected storefront language, including Control Center UI-string
+overrides. Order metadata uses the WordPress locale.
+
+Checkout retains the current shopper's in-memory cart while checking the Store API
+every five minutes in a visible, idle checkout. Estimates changed in these settings
+invalidate WooCommerce's shipping cache. Other shipping plugins control their own
+rate caching, so their changes may not appear immediately. Rates are never shared
+between shoppers; WooCommerce remains authoritative at checkout.
 
 WordPress product and taxonomy artifacts cannot yet reuse build hydration seeds.
 Their artifact revision is an invalidation queue target, not a consistent snapshot

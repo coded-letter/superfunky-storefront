@@ -26,11 +26,13 @@ import {
   COMPATIBLE_FEATURED_PRODUCT_QUERY,
   CORE_FEATURED_PRODUCT_QUERY,
   FEATURED_PRODUCT_QUERY,
+  PRODUCT_CARD_FIELDS,
   PRODUCT_LIST_CARD_FIELDS,
   archiveQuery,
   mapStoreApiCatalogProduct,
   mapProductCard,
   normalizeProductTaxonomyIdentifier,
+  storeApiCatalogUrl,
   type RawProductCard,
 } from "./commerce.ts";
 
@@ -102,7 +104,7 @@ test("single-locale catalogs merge current Store API products with GraphQL produ
   assert.match(source, /const storeApiRequest = configuredLanguageCodes\.length <= 1\s*\?\s*getOptionalStoreApiCatalogProducts\("catalog"\)/);
   assert.match(source, /const storeApiRequest[\s\S]*?await Promise\.all\([\s\S]*?fetchArchiveNodesInBatches[\s\S]*?const storeApiResult = await storeApiRequest/);
   assert.match(source, /\.\.\.storeApiProducts\.filter/);
-  assert.match(source, /fetchRestArchiveNodes<StoreApiCatalogProduct>\(url\.toString\(\)\)/);
+  assert.match(source, /fetchRestArchiveNodes<StoreApiCatalogProduct>\(storeApiCatalogUrl\(endpoint, filter\)\)/);
   assert.match(source, /const availability = await isRestRouteAvailable\(route\)/);
   assert.match(source, /Store API \$\{context\} enrichment failed; preserving authoritative GraphQL data/);
 });
@@ -114,6 +116,18 @@ test("successful GraphQL archives survive optional Store API enrichment failures
     /const archivePages = fetchArchiveNodesInBatches[\s\S]*const enrichment = getStoreApiProductArchive\([\s\S]*ok: false as const[\s\S]*Promise\.all\(\[[\s\S]*archivePages,[\s\S]*enrichment,[\s\S]*preserving the GraphQL archive/,
   );
   assert.match(source, /if \(!initialData\?\.archive[\s\S]*return getStoreApiProductArchive/);
+});
+
+test("archive enrichment scopes Store API queries to known category, tag, or brand IDs", () => {
+  for (const taxonomy of ["category", "tag", "brand"] as const) {
+    const url = new URL(storeApiCatalogUrl("https://example.test/wp-json/wc/store/v1/products", { taxonomy, id: 42 }));
+    assert.equal(url.searchParams.get(taxonomy), "42");
+    assert.equal([...url.searchParams].length, 1);
+  }
+  assert.equal(new URL(storeApiCatalogUrl("https://example.test/products")).search, "");
+  const source = readFileSync(new URL("./commerce.ts", import.meta.url), "utf8");
+  assert.match(source, /getStoreApiCatalogProducts\(termId !== undefined \? \{ taxonomy, id: termId \} : undefined\)/);
+  assert.match(source, /product\[termKey\]\?\.nodes\.some\(\(term\) => term\.slug === slug\)/);
 });
 
 test("nested product category archives preserve the hierarchy for URI lookup and use the leaf slug for products", () => {
@@ -137,6 +151,9 @@ test("backorderable products remain purchasable even when stock is exhausted", (
 test("catalog product cards request gallery images for the gallery variant", () => {
   assert.match(PRODUCT_LIST_CARD_FIELDS, /\bgalleryImages\s*\(\s*first:\s*12\s*\)/);
   assert.match(PRODUCT_LIST_CARD_FIELDS, /\bgalleryImages[\s\S]*\bsourceUrl\b/);
+  assert.equal((PRODUCT_LIST_CARD_FIELDS.match(/sourceUrl\(size: MEDIUM_LARGE\)/g) || []).length, 3);
+  assert.equal((FEATURED_PRODUCT_QUERY.match(/sourceUrl\(size: MEDIUM_LARGE\)/g) || []).length, 3);
+  assert.doesNotMatch(PRODUCT_CARD_FIELDS, /sourceUrl\(size:/);
 });
 
 test("catalog product cards preserve both descriptions for quick-view ordering", () => {
