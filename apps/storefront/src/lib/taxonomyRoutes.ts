@@ -6,6 +6,22 @@ export type TaxonomyArchiveIdentifier = {
   idType: CommerceTaxonomyIdentifierType;
 };
 
+export function commerceTaxonomyForPath(pathname: string, languageCodes: readonly string[]): CommerceTaxonomy | null {
+  const segments = pathname.split("/").filter(Boolean);
+  const firstSegment = segments[0]?.toLowerCase();
+  const routeSegments = languageCodes.some((code) => code.toLowerCase() === firstSegment)
+    ? segments.slice(1)
+    : segments;
+  const [prefix, child] = routeSegments;
+  if (["product-category", "kategoria-produktu", "pro-cat", "pro-category"].includes(prefix)) return "category";
+  if (["product-tag", "pro-tag"].includes(prefix)) return "tag";
+  if (prefix === "brand" || (prefix === "product-brand" && child)) return "brand";
+  if (prefix === "shop" && child === "category") return "category";
+  if (prefix === "shop" && child === "tag") return "tag";
+  if (prefix === "shop" && child === "brand") return "brand";
+  return null;
+}
+
 export function resolvePostTaxonomyArchiveIdentifier(
   pathname: string,
   taxonomy: PostTaxonomy,

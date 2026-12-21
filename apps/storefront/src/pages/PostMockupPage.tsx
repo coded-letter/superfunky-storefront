@@ -1,5 +1,5 @@
 
-import { withPostRating } from "../lib/productJsonLd.mjs";
+import { buildPostStructuredData, contentUrlOnSite } from "../lib/contentJsonLd.mjs";
 import {
   useEffect,
   useLayoutEffect,
@@ -27,6 +27,7 @@ import { mountPageStyles } from "../lib/pageStyles";
 import { BACKEND_ORIGIN } from "@funky/sdk";
 import { getPostByUri, type CmsPost } from "../lib/posts";
 import { useStorefrontPath } from "../lib/storefrontPaths";
+import { useNavigationData } from "../state/navigationData";
 import { createReview } from "../lib/comments";
 import { useCanonicalContentLanguage } from "../lib/useCanonicalContentLanguage";
 import { backendPostUriFromStorefrontPath } from "../lib/postRoutePaths.mjs";
@@ -122,6 +123,7 @@ function PostMockupPageInner({
   languageCode: string;
 }) {
   const t = useT();
+  const { data: navigationData } = useNavigationData();
   const blogPath = useStorefrontPath("blog", "/blog");
   const { postTocLayout: tocLayout, postSharePosition: sharePosition, postAuthorLayout: authorLayout, discussionLayout } =
     useLayoutPreferences();
@@ -140,11 +142,16 @@ function PostMockupPageInner({
         canonical={post.seo.canonical || post.seo.opengraphUrl || undefined}
         languageCode={languageCode}
         keywords={post.seo.keywords || undefined}
-        siteName={post.seo.siteName || undefined}
+        siteName={post.seo.siteName || navigationData?.storefrontConfig.branding.storeName || undefined}
         appendSiteName={false}
         robots={post.seo.robots}
         opengraphType="article"
-        refineJsonLd={(node) => withPostRating(node, post)}
+        refineJsonLd={(node) => buildPostStructuredData({
+          base: node,
+          post,
+          siteName: post.seo.siteName || navigationData?.storefrontConfig.branding.storeName || undefined,
+          absoluteUrl: (path: string) => contentUrlOnSite(path, node.url),
+        })}
         opengraphTitle={post.seo.opengraphTitle || undefined}
         opengraphDescription={post.seo.opengraphDescription || undefined}
         image={post.featuredImage
@@ -159,7 +166,7 @@ function PostMockupPageInner({
             : undefined}
         opengraphPublishedTime={post.seo.opengraphPublishedTime || post.date}
         opengraphModifiedTime={post.seo.opengraphModifiedTime || post.modified || undefined}
-        opengraphAuthor={post.seo.opengraphAuthor || post.author.name}
+        opengraphAuthor={post.seo.opengraphAuthor || (post.author.id !== "unknown" ? post.author.name : undefined)}
         opengraphPublisher={post.seo.opengraphPublisher || undefined}
         articleSection={post.categories[0]?.name}
         articleTags={post.tags.map((tag) => tag.name)}
@@ -175,9 +182,9 @@ function PostMockupPageInner({
           url: translation.uri,
         }))}
       />
-      <Breadcrumbs items={breadcrumbs} includeStructuredData={false} />
+      <Breadcrumbs items={breadcrumbs} includeStructuredData={post.seo.breadcrumbs.length < 2} />
 
-      <article itemScope itemType="https://schema.org/Article" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8">
+      <article className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8">
         <header className="grid min-w-0 gap-4">
           {post.categories.length ? (
             <div className="flex flex-wrap gap-2">
@@ -193,7 +200,7 @@ function PostMockupPageInner({
             </div>
           ) : null}
 
-          <h1 itemProp="headline" className="m-0 break-words text-3xl font-bold text-zinc-900 dark:text-zinc-100 sm:text-4xl">
+          <h1 className="m-0 break-words text-3xl font-bold text-zinc-900 dark:text-zinc-100 sm:text-4xl">
             {post.title}
           </h1>
 
@@ -500,7 +507,6 @@ function PostContentBody({
     <div
       ref={contentRef}
       data-blog-root
-      itemProp="articleBody"
       className={`wp-site-blocks entry-content is-layout-flow grid min-w-0 max-w-full grid-cols-[minmax(0,1fr)] gap-5 break-words text-[15px] leading-relaxed text-zinc-700 dark:text-zinc-300 ${className ?? ""}`}
     >
       <ElevenLabsExistingMarkupAssets postId={postId} />
@@ -613,7 +619,7 @@ function AuthorBio({ author, layout = "fullwidth" }: { author: CmsPost["author"]
 }
 
 function getVisibleBreadcrumbs(post: CmsPost, blogPath: string, homeLabel: string, blogLabel: string): BreadcrumbItem[] {
-  if (post.seo.breadcrumbs.length > 0) {
+  if (post.seo.breadcrumbs.length > 1) {
     return post.seo.breadcrumbs.map((breadcrumb, index, all) => ({
       label: breadcrumb.name,
       href: index === all.length - 1 ? undefined : toInternalPath(breadcrumb.url),

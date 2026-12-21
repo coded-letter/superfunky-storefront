@@ -5,6 +5,7 @@ import { PaginablePostGrid, ProfileHeader, ProfileStat, Seo, useLanguage, useLay
 import { Breadcrumbs } from "../components/Breadcrumbs";
 import { ContentLoadingState } from "../components/ContentLoadingState";
 import { getAuthorArchive } from "../lib/authors";
+import { buildAuthorStructuredData } from "../lib/contentJsonLd.mjs";
 import { useIncrementalData } from "@funky/sdk/react";
 import { useStorefrontPath } from "../lib/storefrontPaths";
 import { stringToHSL } from "./CommentThread";
@@ -81,6 +82,7 @@ export function AuthorMockupPage() {
         image={author.avatarUrl ? { url: author.avatarUrl, alt: author.name } : undefined}
         opengraphAuthor={author.name}
         schema={{ pageType: "ProfilePage", personName: author.name }}
+        refineJsonLd={(node) => buildAuthorStructuredData({ base: node, author })}
       />
       <Breadcrumbs items={[{ label: t("nav.home"), href: "/" }, { label: t("nav.blog"), href: blogPath }, { label: t("archive.authors_title"), href: "/author" }, { label: author.name }]} />
 

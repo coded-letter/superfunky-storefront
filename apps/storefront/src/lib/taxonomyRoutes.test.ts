@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  commerceTaxonomyForPath,
   normalizeTaxonomyUri,
   postTaxonomyArchiveCacheKey,
   resolvePostTaxonomyArchiveIdentifier,
@@ -10,6 +11,28 @@ import {
 } from "./taxonomyRoutes.ts";
 import { seedStorefrontHydration, useIncrementalData } from "../../../../packages/sdk/src/incrementalData.ts";
 import { JSDOM } from "jsdom";
+import { readFileSync } from "node:fs";
+
+test("brand archive prefetch recognizes canonical, localized and nested routes without treating the directory as an archive", () => {
+  for (const path of ["/brand/acme/", "/pl/brand/parent/child/", "/product-brand/acme/", "/product-brand/parent/child/", "/pl/product-brand/acme/", "/shop/brand/acme/"]) {
+    assert.equal(commerceTaxonomyForPath(path, ["en", "pl"]), "brand", path);
+  }
+  assert.equal(commerceTaxonomyForPath("/product-brand/", ["en", "pl"]), null);
+  assert.equal(commerceTaxonomyForPath("/pl/product-brand/", ["en", "pl"]), null);
+  assert.equal(commerceTaxonomyForPath("/product-category/acme/", ["en", "pl"]), "category");
+  assert.equal(commerceTaxonomyForPath("/product-tag/acme/", ["en", "pl"]), "tag");
+  const routes = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.match(routes, /path="\/product-brand\/\*" element=\{<ProductBrandMockupPage \/>\}/);
+  assert.match(routes, /path="\/:language\/product-brand\/\*" element=\{<ProductBrandMockupPage \/>\}/);
+  assert.match(routes, /path="\/:language\/brand\/\*" element=\{<ProductBrandMockupPage \/>\}/);
+  assert.match(routes, /path="\/product-brand" element=\{<ProductBrandDirectoryPage \/>\}/);
+});
+
+test("canonical brand routes retain their full URI for build, prefetch and runtime identity", () => {
+  for (const path of ["/brand/acme/", "/pl/brand/parent/child/", "/product-brand/acme/", "/pl/product-brand/parent/child/"]) {
+    assert.deepEqual(resolveTaxonomyArchiveIdentifier(path), { idType: "URI", identifier: path });
+  }
+});
 
 test("post taxonomy identities match the actual direct and generic routes", () => {
   const cases = [

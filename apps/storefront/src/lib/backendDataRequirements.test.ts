@@ -106,6 +106,8 @@ test("route and shortcode requirements preserve posts on shops without enabling 
   assert.equal(resolveBackendDataRequirements("blog", "/shop", "").commerce, false);
   assert.equal(resolveBackendDataRequirements("full", "/pro-category/software", "").commerce, true);
   assert.equal(resolveBackendDataRequirements("full", "/pro-tag/tactics-and-strategy", "").commerce, true);
+  assert.equal(resolveBackendDataRequirements("full", "/product-brand/acme", "").commerce, true);
+  assert.equal(resolveBackendDataRequirements("full", "/pl/product-brand/acme", "").commerce, true);
   assert.equal(
     resolveBackendDataRequirements(
       "shop",

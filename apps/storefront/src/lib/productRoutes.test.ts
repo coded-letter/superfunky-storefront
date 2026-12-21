@@ -25,14 +25,16 @@ test("generated product and archive seeds match runtime keys and begin in live-r
   const productKey = `product:${productRouteIdentifier("/shop/caf%C3%A9/")}`;
   const identity = resolveTaxonomyArchiveIdentifier("/shop/category/caf%C3%A9/");
   const archiveKey = `product-category:v3:${identity.idType}:${identity.identifier}:en`;
+  const brandIdentity = resolveTaxonomyArchiveIdentifier("/product-brand/acme/");
+  const brandKey = `product-brand:v3:${brandIdentity.idType}:${brandIdentity.identifier}:en`;
   assert.ok(seedStorefrontHydration({
     schemaVersion: 1, shellVersion: "test", contentRevision: 0,
     generatedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 60_000).toISOString(),
-    entries: [productKey, archiveKey].map((cacheKey) => ({
+    entries: [productKey, archiveKey, brandKey].map((cacheKey) => ({
       cacheKey, value: "saved-content", dependencies: ["route:/shop"],
     })),
   }));
-  for (const key of [productKey, archiveKey]) {
+  for (const key of [productKey, archiveKey, brandKey]) {
     function Probe() {
       const state = useIncrementalData(key, async () => "live", true, { refreshSeedImmediately: true });
       return React.createElement("span", null, `${state.data}:${state.isRevalidating}`);

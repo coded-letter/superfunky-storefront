@@ -149,7 +149,7 @@ function ProductTaxonomyArchive({ archive, refreshError, priceChanged }: {
         breadcrumbs={archive.seo.breadcrumbs}
       />
       <div className={isFullBleed ? "absolute left-0 top-4 z-20 text-white [&_a]:text-white/80 [&_span]:text-white/70" : ""}>
-        <Breadcrumbs items={breadcrumbs} includeStructuredData={false} />
+        <Breadcrumbs items={breadcrumbs} includeStructuredData={archive.seo.breadcrumbs.length < 2} />
       </div>
 
       <div className="grid gap-3">

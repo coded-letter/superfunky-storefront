@@ -1,4 +1,5 @@
 import { hasOnlyMissingGraphqlFields } from "@funky/sdk";
+import { removeGraphqlFieldSelections } from "./graphqlFieldFallback.ts";
 
 export const SEARCH_QUERY = /* GraphQL */ `
   query StorefrontSearch($search: String!, $language: LanguageCodeFilterEnum) {
@@ -73,6 +74,37 @@ export const COMPATIBLE_SEARCH_QUERY = /* GraphQL */ `
     }
   }
 `;
+
+export function compatibleSearchQuery(
+  query: string,
+  errors: { message: string }[] | undefined,
+): string | null {
+  if (!errors?.length) return null;
+  const optionalRoots = new Set([
+    "products", "productCategories", "productTags", "productBrands",
+    "communityPosts", "communityTags", "communityMembers",
+  ]);
+  let next = query;
+  for (const { message } of errors) {
+    const root = message.match(/Cannot query field "([^"]+)" on type "RootQuery"/)?.[1];
+    if (root && optionalRoots.has(root)) {
+      next = removeGraphqlFieldSelections(next, root);
+    } else if (
+      message.includes('Unknown type "LanguageCodeFilterEnum"')
+      || /Field "language" is not defined by type/.test(message)
+    ) {
+      next = next
+        .replace(", $language: LanguageCodeFilterEnum", "")
+        .replace(/, language: \$language/g, "");
+    } else {
+      return null;
+    }
+  }
+  if (!next.slice(next.indexOf("{")).includes("$language")) {
+    next = next.replace(", $language: LanguageCodeFilterEnum", "");
+  }
+  return next === query ? null : next;
+}
 
 export function isLegacyCommunityMemberSearchSchema(errors: { message: string }[] | undefined): boolean {
   return Boolean(

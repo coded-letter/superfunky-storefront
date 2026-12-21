@@ -57,6 +57,7 @@ test("captures the completed cart and checkout totals before the cart is cleared
     total: 50,
     coupons: ["WELCOME10"],
     shippingMethod: "Standard shipping",
+    shippingEstimate: "2–4 business days",
   });
 
   assert.deepEqual(confirmation.items, [{
@@ -75,6 +76,7 @@ test("captures the completed cart and checkout totals before the cart is cleared
   });
   assert.equal(orderConfirmationFromNavigationState({ confirmation })?.order.order_id, 1042);
   assert.equal(confirmation.currency, "EUR");
+  assert.equal(confirmation.shippingEstimate, "2–4 business days");
 });
 
 test("labels digital delivery without inventing a shipping charge", () => {

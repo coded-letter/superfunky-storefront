@@ -128,6 +128,7 @@ export const WORDPRESS_BLOCK_COMPATIBILITY_CSS = `
 }
 
 .wp-site-blocks.entry-content .alignfull .alignwide {
+  max-inline-size: min(100%, var(--funky-content-max-width, 1280px));
   margin-inline: auto !important;
 }
 

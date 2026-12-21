@@ -1,5 +1,6 @@
 import { normalizePublicRoutePath } from "@funky/shared/route-policy";
 import { storefrontPostPath } from "../src/lib/postRoutePaths.mjs";
+import { contentDescription } from "../../../packages/ui/src/seo/contentDescription.mjs";
 
 export const ROUTABLE_CMS_TYPES = new Set([
   "Category",
@@ -60,16 +61,18 @@ export function normalizeLanguageRoutePath(path, languageCode, configuredLanguag
   return tail ? `/${selected}${hasPrefix ? "/" : ""}${tail}` : `/${selected}/`;
 }
 
-export function cmsRouteFromNode(node, connectionName, defaultLanguage = "en", configuredLanguageCodes = []) {
+export function cmsRouteFromNode(node, connectionName, defaultLanguage = "en", configuredLanguageCodes = [], siteName = "FunkyCommerce") {
   const type = connectionName === "users" ? "User" : node?.__typename;
   if (!ROUTABLE_CMS_TYPES.has(type)) return null;
   const sourceUri = node?.uri || (type === "Page" && node?.slug ? `/${node.slug}/` : null);
   const sourcePath = normalizedRoutePath(sourceUri);
   if (!sourcePath) return null;
   const labelName = connectionName === "contentNodes" ? "title" : "name";
-  const label = node?.[labelName]?.trim() || "FunkyCommerce";
+  const projectName = typeof siteName === "string" && siteName.trim() ? siteName.trim() : "FunkyCommerce";
+  const label = node?.[labelName]?.trim() || node?.name?.trim() || projectName;
   const seo = node?.seo || {};
   const isProductArchive = ["ProductCategory", "ProductTag", "ProductBrand"].includes(type);
+  const isCollectionArchive = isProductArchive || ["Category", "Tag"].includes(type);
   const language = node?.language?.code?.trim().toLowerCase()
     || seo.language?.trim().toLowerCase()
     || sourcePath.match(/^\/([a-z]{2})(?:\/|$)/i)?.[1]?.toLowerCase()
@@ -91,11 +94,11 @@ export function cmsRouteFromNode(node, connectionName, defaultLanguage = "en", c
       ? "/"
       : normalizeLanguageRoutePath(sourcePath, language, configuredLanguageCodes)
     : sourcePath;
-  let description = "Explore this page on FunkyCommerce.";
-  if (type === "Post") description = "Read this story on FunkyCommerce.";
-  else if (type?.includes("Product")) description = "Discover this product or collection on FunkyCommerce.";
-  else if (type === "CommunityPost") description = "Join this conversation in the FunkyCommerce community.";
-  else if (type === "User") description = "View this creator profile on FunkyCommerce.";
+  let description = `Explore this page on ${projectName}.`;
+  if (type === "Post") description = `Read this story on ${projectName}.`;
+  else if (type?.includes("Product")) description = `Discover this product or collection on ${projectName}.`;
+  else if (type === "CommunityPost") description = `Join this conversation in the ${projectName} community.`;
+  else if (type === "User") description = `View this creator profile on ${projectName}.`;
   const featuredImage = routeImage(node?.featuredImage?.node) || routeImage(node?.image);
   const socialImage = routeImage(seo.opengraphImage) || routeImage(seo.twitterImage);
   const image = featuredImage || socialImage;
@@ -126,9 +129,12 @@ export function cmsRouteFromNode(node, connectionName, defaultLanguage = "en", c
 
   const route = {
     path,
+    ...(type === "Post" ? { contentTitle: label } : {}),
     lang: language,
-    title: seo.title?.trim() || `${label} | FunkyCommerce`,
-    description: seo.metaDesc?.trim() || seo.opengraphDescription?.trim() || description,
+    title: seo.title?.trim() || `${label} | ${projectName}`,
+    description: seo.metaDesc?.trim() || seo.opengraphDescription?.trim()
+      || (type === "Page" ? contentDescription(node.headlessContent || node.content) : "")
+      || description,
     keywords: seo.metaKeywords?.trim() || seo.focuskw?.trim() || "",
     canonical: isHomePage || type === "Post" ? path : seo.canonical?.trim() || seo.opengraphUrl?.trim() || "",
     robots,
@@ -144,7 +150,7 @@ export function cmsRouteFromNode(node, connectionName, defaultLanguage = "en", c
     twitterDescription: seo.twitterDescription?.trim() || "",
     twitterTitle: seo.twitterTitle?.trim() || "",
     breadcrumbs,
-    schemaType: isProductArchive ? "CollectionPage" : seo.schema?.articleType?.find(Boolean)
+    schemaType: isCollectionArchive ? "CollectionPage" : seo.schema?.articleType?.find(Boolean)
       || seo.schema?.pageType?.find(Boolean)
       || (type === "Post" ? "Article" : type?.includes("Product") ? "Product" : "WebPage"),
     source: "cms",
@@ -152,6 +158,15 @@ export function cmsRouteFromNode(node, connectionName, defaultLanguage = "en", c
     robotsSource: forcePublicCommerceArchive ? "public-commerce-archive" : publicRobots ? "explicit" : "seo",
     type,
     indexable: !robots.startsWith("noindex"),
+    ...(isProductArchive && node.storeApiDiscovered === true ? {
+      storeApiTerm: {
+        id: `store-api-term:${node.databaseId}`,
+        databaseId: node.databaseId,
+        name: node.name,
+        slug: node.slug,
+        uri: sourceUri,
+      },
+    } : {}),
     cmsContent: (type === "Page" || type === "Post") && typeof node.headlessContent === "string"
       ? node.headlessContent
       : "",

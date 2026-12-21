@@ -24,6 +24,7 @@ type RestSearchOptions = {
   expectedLocales?: readonly string[];
   fetchImpl?: typeof fetch;
   normalizeLabel?: (value: string) => string;
+  termsOnly?: boolean;
 };
 
 type RestSearchResource = "posts" | "pages" | "categories" | "tags";
@@ -45,8 +46,8 @@ export async function searchWordPressRest(
   const fetchImpl = options.fetchImpl ?? fetch;
   const normalizeLabel = options.normalizeLabel ?? ((value: string) => value);
   const [posts, pages, categories, tags] = await Promise.all([
-    searchRestResource("posts", query, languageCode, backendOrigin, fetchImpl),
-    searchRestResource("pages", query, languageCode, backendOrigin, fetchImpl),
+    options.termsOnly ? Promise.resolve([]) : searchRestResource("posts", query, languageCode, backendOrigin, fetchImpl),
+    options.termsOnly ? Promise.resolve([]) : searchRestResource("pages", query, languageCode, backendOrigin, fetchImpl),
     searchRestResource("categories", query, languageCode, backendOrigin, fetchImpl),
     searchRestResource("tags", query, languageCode, backendOrigin, fetchImpl),
   ]);

@@ -9,6 +9,7 @@ export function buildProductStructuredData(args: {
   base: Record<string, unknown>;
   product: unknown;
   currency?: string;
+  merchantPolicy?: import("./merchantPolicy.mjs").MerchantPolicy | null;
 }): Record<string, unknown>;
 export function withPostRating(
   node: Record<string, unknown>,

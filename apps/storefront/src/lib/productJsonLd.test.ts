@@ -19,17 +19,37 @@ test("runtime product JSON-LD carries offers, brand and rating", () => {
   assert.equal(data.offers.priceCurrency, "PLN");
   assert.equal(data.offers.availability, "https://schema.org/InStock");
   assert.equal(data.aggregateRating.ratingCount, 3);
+  assert.equal(data.offers.itemCondition, undefined);
+  assert.equal(data.productID, "N1");
 });
 
-test("post rating nests in a CreativeWorkSeries, not on the BlogPosting", () => {
+test("product identifier uses a canonical URL when the SKU is absent", () => {
+  const data = buildProductStructuredData({
+    base: { name: "Product", url: "https://shop.test/product/a/" },
+    product: { card: {}, sku: "  " }, currency: "EUR",
+  }) as Record<string, unknown>;
+  assert.equal(data.productID, "https://shop.test/product/a/");
+  assert.equal(data.sku, undefined);
+});
+
+test("product structured data includes the featured image before unique gallery images", () => {
+  const data = buildProductStructuredData({
+    base: { name: "Product" }, currency: "EUR",
+    product: {
+      name: "Product", card: { imageUrl: "https://shop.test/featured.jpg" },
+      gallery: [{ sourceUrl: "https://shop.test/gallery.jpg" }, { sourceUrl: "https://shop.test/featured.jpg" }],
+    },
+  }) as Record<string, any>;
+  assert.deepEqual(data.image, ["https://shop.test/featured.jpg", "https://shop.test/gallery.jpg"]);
+});
+
+test("post ratings do not invent a CreativeWorkSeries or attach an invalid Article rating", () => {
   const node = withPostRating(
     { "@type": "BlogPosting", url: "https://x.test/p/", headline: "P", isPartOf: { "@type": "WebSite" } },
     { engagementRating: { count: 3, average: 4.5 } },
   ) as any;
   assert.equal(node.aggregateRating, undefined);
-  assert.equal(node.isPartOf.length, 2);
-  assert.equal(node.isPartOf[1]["@type"], "CreativeWorkSeries");
-  assert.ok(node.isPartOf[1].aggregateRating);
+  assert.deepEqual(node.isPartOf, { "@type": "WebSite" });
   assert.equal((withPostRating({ "@type": "BlogPosting" }, {}) as any).isPartOf, undefined);
 });
 

@@ -1,17 +1,13 @@
 import { Fragment } from "react";
 import { Link } from "react-router-dom";
 import { normalizeDisplayLabel, useLayoutPreferences } from "@funky/ui";
+import { buildBreadcrumbJsonLd, serializeJsonLd } from "../lib/breadcrumbJsonLd.mjs";
 
 export type BreadcrumbItem = {
   label: string;
   /** Omit on the final (current-page) item — it renders as plain, non-linked text. */
   href?: string;
 };
-
-/** Placeholder absolute origin used only to build fully-qualified URLs for the JSON-LD
- * `item` fields below — this mockup has no real production domain yet. A future
- * integration should swap this for `window.location.origin` or a build-time env var. */
-const SITE_ORIGIN = "https://funkycommerce.example.com";
 
 /** Convert WordPress SEO breadcrumb entries (from Yoast / RankMath) to `BreadcrumbItem[]`
  *  ready for `<Breadcrumbs>`. The last item is left without an `href` so it renders
@@ -54,16 +50,7 @@ export function Breadcrumbs({
 }) {
   const { showBreadcrumbs } = useLayoutPreferences();
   const normalizedItems = items.map((item) => ({ ...item, label: normalizeDisplayLabel(item.label) }));
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: normalizedItems.map((item, index) => ({
-      "@type": "ListItem",
-      position: index + 1,
-      name: item.label,
-      ...(item.href ? { item: `${SITE_ORIGIN}${item.href}` } : {}),
-    })),
-  };
+  const jsonLd = buildBreadcrumbJsonLd(normalizedItems, typeof window === "undefined" ? undefined : window.location.origin);
 
   return (
     <>
@@ -99,8 +86,7 @@ export function Breadcrumbs({
         </nav>
       ) : null}
       {includeStructuredData ? (
-        // eslint-disable-next-line react/no-danger -- static JSON.stringify output, not user-controlled HTML
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
       ) : null}
     </>
   );

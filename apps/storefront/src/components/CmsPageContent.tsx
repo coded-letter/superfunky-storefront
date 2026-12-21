@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
-import { Seo, useLanguage, useLayoutPreferences, useT } from "@funky/ui";
+import { contentDescription, Seo, useLanguage, useLayoutPreferences, useT } from "@funky/ui";
 import { Breadcrumbs, seoBreadcrumbsToItems } from "./Breadcrumbs";
 import { useIncrementalData } from "@funky/sdk/react";
 import { mountCmsBehaviors, sanitizeCmsHtml } from "../lib/cmsBehaviors";
@@ -29,6 +29,9 @@ import {
 import { ProtectedPageError, unlockProtectedPage } from "../lib/protectedPages";
 import { parseStorefrontAuthRef, withStorefrontAuthRef } from "../lib/authRef";
 import { useStorefrontPath } from "../lib/storefrontPaths";
+import { useNavigationData } from "../state/navigationData";
+import { merchantOrganization } from "../lib/merchantPolicy.mjs";
+import { readStaticMerchantOrganization } from "../lib/staticMerchantOrganization.mjs";
 
 type CmsPageContentProps = {
   className?: string;
@@ -131,6 +134,11 @@ export function CmsPageContent({
   const { showCodeControls } = useLayoutPreferences();
   const { pathname } = useLocation();
   const { languageCode, configuredLanguageCodes } = useLanguage();
+  const { data: navigationData, hasResolvedData } = useNavigationData();
+  const [initialOrganization] = useState(() =>
+    typeof document !== "undefined" && isHomePath(pathname, configuredLanguageCodes)
+      ? readStaticMerchantOrganization(document.head)
+      : undefined);
   const pageUri = normalizePageUri(pathname);
   const contentRef = useRef<HTMLDivElement>(null);
   const snapshotRef = useRef<HTMLElement>(null);
@@ -232,7 +240,7 @@ export function CmsPageContent({
     return <PageStatus title="Page not found" message="This page is unavailable." />;
   }
 
-  const description = page.seo.description || page.seo.opengraphDescription || summarizeHtml(page.headlessContent);
+  const description = page.seo.description || page.seo.opengraphDescription || contentDescription(page.headlessContent || page.content);
   const breadcrumbs = homePath
     ? []
     : seoBreadcrumbsToItems(page.seo.breadcrumbs, [{ label: "Home", href: "/" }, { label: page.title }]);
@@ -252,7 +260,12 @@ export function CmsPageContent({
           : page.seo.canonical || page.seo.opengraphUrl || `${window.location.origin}${pathname}`}
         languageCode={contentLanguageCode}
         keywords={page.seo.keywords || undefined}
-        siteName={page.seo.siteName || undefined}
+        siteName={page.seo.siteName || navigationData?.storefrontConfig.branding.storeName || undefined}
+        organizationJsonLd={homePath
+          ? hasResolvedData
+            ? merchantOrganization(navigationData?.storefrontConfig.merchantPolicy, page.seo.siteName || navigationData?.storefrontConfig.branding.storeName, window.location.origin)
+            : initialOrganization
+          : undefined}
         appendSiteName={false}
         robots={
           robots
@@ -294,7 +307,7 @@ export function CmsPageContent({
         }))}
       />
 
-      {breadcrumbs.length > 1 ? <Breadcrumbs items={breadcrumbs} includeStructuredData={false} /> : null}
+      {breadcrumbs.length > 1 ? <Breadcrumbs items={breadcrumbs} includeStructuredData={page.seo.breadcrumbs.length < 2} /> : null}
 
       {hasRenderedContent ? (
         <section
@@ -461,14 +474,6 @@ function resolveRenderer(
   return renderers[name] || renderers[normalizedName];
 }
 
-
-function summarizeHtml(html: string): string {
-  return html
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 180);
-}
 
 function normalizePageUri(pathname: string): string {
   const withLeadingSlash = pathname.startsWith("/") ? pathname : `/${pathname}`;

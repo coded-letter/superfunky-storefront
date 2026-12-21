@@ -46,7 +46,7 @@ export type StorefrontSearchQueryResult = {
 type NormalizeLabel = (value: string) => string;
 
 export function mapStorefrontSearchResults(
-  data: StorefrontSearchQueryResult,
+  data: Partial<StorefrontSearchQueryResult>,
   query: string,
   routeLanguageCode: string,
   t: (key: string) => string = (key) => key,
@@ -60,19 +60,19 @@ export function mapStorefrontSearchResults(
     return Array.isArray(nodes)
       ? [key, { ...value, nodes: nodes.filter((node) => !belongsToOtherLanguage(node.uri ?? "", routeLanguageCode, configuredLanguageCodes)) }]
       : [key, value];
-  })) as StorefrontSearchQueryResult;
+  })) as Partial<StorefrontSearchQueryResult>;
   const results = [
     ...mapContentResults(data.products?.nodes, "product", t("search.type.product"), normalizeLabel, (node) =>
-      resolveCanonicalPath("product", node.slug, node.uri)),
+      resolveInternalHref(node.uri, contentPath("product", node.slug))),
     ...mapContentResults(data.posts?.nodes, "post", t("search.type.post"), normalizeLabel, (node) =>
       storefrontPostPath({ uri: node.uri, slug: node.slug, languageCode: routeLanguageCode })),
     ...mapContentResults(data.pages?.nodes, "page", t("search.type.page"), normalizeLabel, (node) =>
       resolveInternalHref(node.uri, contentPath("", node.slug))),
     ...mapTermResults(data.postCategories?.nodes, "post_category", t("search.type.post_category"), "blog/category", normalizeLabel, true),
     ...mapTermResults(data.postTags?.nodes, "post_tag", t("search.type.post_tag"), "blog/tag", normalizeLabel, true),
-    ...mapTermResults(data.productCategories?.nodes, "product_category", t("search.type.product_category"), "shop/category", normalizeLabel),
-    ...mapTermResults(data.productTags?.nodes, "product_tag", t("search.type.product_tag"), "shop/tag", normalizeLabel),
-    ...mapTermResults(data.productBrands?.nodes, "product_brand", t("search.type.product_brand"), "shop/brand", normalizeLabel),
+    ...mapTermResults(data.productCategories?.nodes, "product_category", t("search.type.product_category"), "shop/category", normalizeLabel, true),
+    ...mapTermResults(data.productTags?.nodes, "product_tag", t("search.type.product_tag"), "shop/tag", normalizeLabel, true),
+    ...mapTermResults(data.productBrands?.nodes, "product_brand", t("search.type.product_brand"), "shop/brand", normalizeLabel, true),
     ...mapAuthorResults(data.authors?.nodes, languagePrefix, t("search.type.author"), normalizeLabel),
     ...mapContentResults(data.communityPosts?.nodes, "community_post", t("search.type.community_post"), normalizeLabel, (node) =>
       resolveCanonicalPath(`${languagePrefix}/community_post`, node.slug, node.uri)),
@@ -84,7 +84,7 @@ export function mapStorefrontSearchResults(
       normalizeLabel,
     ),
     ...mapCommunityMembers(
-      data.communityMembers,
+      data.communityMembers ?? null,
       query,
       languagePrefix,
       t("search.type.community_author"),
@@ -204,7 +204,9 @@ function contentPath(base: string, slug: string | null): string {
 
 function resolveInternalHref(uri: string | null, fallback: string): string | null {
   const candidate = uri?.trim() || fallback;
-  if (!candidate || !candidate.startsWith("/") || candidate.startsWith("//")) return fallback || null;
+  if (!candidate || !candidate.startsWith("/") || candidate.startsWith("//") || /[\\\u0000-\u001f\u007f]/.test(candidate)) {
+    return fallback || null;
+  }
   return candidate;
 }
 

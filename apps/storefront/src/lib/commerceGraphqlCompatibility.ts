@@ -33,6 +33,7 @@ const PRODUCT_OPTIONAL_FIELD_COMPATIBILITY_FIELDS = [
   "currencyPrices",
   "priceBehavior",
   "funkycommercePublicRobots",
+  "funkycommerceRequiresShipping",
 ] as const;
 
 const PRODUCT_SCHEMA_COMPATIBILITY_TYPES = [
@@ -55,6 +56,7 @@ export function createCompatibleProductDetailQuery(query: string, seoFields: str
     .replace("\n      headlessShortDescription", "")
     .replace("\n      currencyPrices", "")
     .replace("\n      priceBehavior", "")
+    .replace("\n      funkycommerceRequiresShipping", "")
     .replace(
       `
       language { code }

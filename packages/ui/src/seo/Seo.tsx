@@ -62,6 +62,7 @@ export type SeoProps = {
   schema?: SeoSchema;
   /** Refines the generated page JSON-LD node (e.g. into a Product with offers). */
   refineJsonLd?: (node: Record<string, unknown>) => Record<string, unknown>;
+  organizationJsonLd?: Record<string, unknown>;
   /** JSON-LD breadcrumb trail — position is derived from array order. */
   breadcrumbs?: { name: string; url: string }[];
   /** Other-language versions of this same page, for hreflang alternates. */
@@ -69,6 +70,10 @@ export type SeoProps = {
 };
 
 const DEFAULT_SITE_NAME = "FunkyCommerce";
+
+function serializeJsonLd(value: unknown): string {
+  return JSON.stringify(value).replace(/</g, "\\u003c");
+}
 
 export function Seo({
   title,
@@ -96,6 +101,7 @@ export function Seo({
   twitterDescription,
   schema,
   refineJsonLd,
+  organizationJsonLd,
   breadcrumbs,
   translations = [],
 }: SeoProps) {
@@ -141,7 +147,7 @@ export function Seo({
   }, []);
 
   const breadcrumbJsonLd =
-    breadcrumbs && breadcrumbs.length > 0
+    breadcrumbs && breadcrumbs.length > 1
       ? {
           "@context": "https://schema.org",
           "@type": "BreadcrumbList",
@@ -226,11 +232,6 @@ export function Seo({
       ? [selfLink, ...hreflangLinks.filter((l) => l.hrefLang !== selfLink.hrefLang)]
       : hreflangLinks;
 
-  // x-default points to the first available language (self preferred, then first translation).
-  const xDefaultHref = usesLanguagePrefixes(configuredLanguageCodes)
-    ? selfHref || hreflangLinks[0]?.href
-    : undefined;
-
   return (
     <Helmet htmlAttributes={{ lang: languageCode }}>
       <title>{metaTitle}</title>
@@ -271,14 +272,14 @@ export function Seo({
 
       {resolvedCanonical ? <link rel="canonical" href={resolvedCanonical} /> : null}
 
-      {/* hreflang alternates + x-default fallback (current page + all translations). */}
+      {/* Hreflang alternates for the current page and its translations. */}
       {allHreflangLinks.map((link) => (
         <link key={link.hrefLang} rel="alternate" hrefLang={link.hrefLang} href={link.href} />
       ))}
-      {xDefaultHref ? <link rel="alternate" hrefLang="x-default" href={xDefaultHref} /> : null}
 
-      {breadcrumbJsonLd ? <script type="application/ld+json">{JSON.stringify(breadcrumbJsonLd)}</script> : null}
-      <script type="application/ld+json">{JSON.stringify(refineJsonLd ? refineJsonLd(pageJsonLd) : pageJsonLd)}</script>
+      {breadcrumbJsonLd ? <script type="application/ld+json">{serializeJsonLd(breadcrumbJsonLd)}</script> : null}
+      {organizationJsonLd ? <script type="application/ld+json">{serializeJsonLd(organizationJsonLd)}</script> : null}
+      <script type="application/ld+json">{serializeJsonLd(refineJsonLd ? refineJsonLd(pageJsonLd) : pageJsonLd)}</script>
     </Helmet>
   );
 }
