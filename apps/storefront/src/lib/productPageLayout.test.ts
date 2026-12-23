@@ -19,7 +19,6 @@ test("product purchase controls remain usable during background refresh", () => 
   assert.match(productPage, /getWarmedProduct\(identifier, languageCode\),\s*true,\s*\{[\s\S]*?refreshSeedImmediately: true/);
   assert.match(productPage, /refreshSimpleProductSnapshot\(cached, identifier, languageCode\)/);
   assert.match(productArchive, /refreshSimpleArchiveSnapshot\(cached, undefined,/);
-  assert.match(productPage, /liveReady=\{!isRevalidating && !error\}/);
   assert.match(productPage, /if \(!canPurchase \|\| isInquiry/);
   assert.doesNotMatch(productPage, /disabled=\{!liveReady/);
   assert.match(productPage, /refreshIntervalMs: COMMERCE_REFRESH_INTERVAL_MS/);
@@ -27,9 +26,9 @@ test("product purchase controls remain usable during background refresh", () => 
   assert.match(productPage, /disabled=\{!canPurchase \|\| missingPurchasePrice/);
   assert.match(productPage, /\{isInquiry \? \([\s\S]*?<ProductInquiryForm/);
   assert.match(productPage, /\{product\.variationOptions\.map/);
-  assert.match(productPage, /liveReady && isCrossSellStudio/);
-  assert.match(productPage, /liveReady && productPageLayout === "studio" && showStudioRelatedProductsUnderMeta/);
-  assert.match(productPage, /!liveReady \|\| \(productPageLayout === "studio"/);
+  assert.match(productPage, /\{isCrossSellStudio \? \([\s\S]*?product\.crossSells/);
+  assert.match(productPage, /productPageLayout === "studio" && showStudioRelatedProductsUnderMeta/);
+  assert.doesNotMatch(productPage, /!liveReady \|\| \(productPageLayout === "studio"/);
   assert.match(productPage, /refineJsonLd=\{\(node\) => buildProductStructuredData\(\{ base: node, product, currency: baseCurrency, merchantPolicy:/);
   assert.match(productPage, /refreshError \? \(/);
   assert.doesNotMatch(productPage, /product\.saved_price_notice/);
