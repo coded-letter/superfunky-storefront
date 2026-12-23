@@ -245,7 +245,7 @@ function PostMockupPageInner({
               srcSet={post.featuredImage.srcSet}
               priority
               sizes="100vw"
-              className="h-auto w-full md:aspect-[21/9] md:object-cover"
+              className="h-auto w-full object-contain"
             />
           ) : (
             <div className="aspect-[16/9] w-full bg-gradient-to-br from-zinc-800 via-zinc-700 to-zinc-950 md:aspect-[21/9]" />

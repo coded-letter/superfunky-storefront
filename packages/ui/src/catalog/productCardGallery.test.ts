@@ -16,6 +16,10 @@ test("product card galleries scroll fixed square thumbnails without compressing 
 test("all card variants use the shared two-line title", () => {
   assert.equal((productCard.match(/sf-product-card-title/g) || []).length, 2);
   assert.match(productCard, /line-clamp-2/);
+  assert.equal((productCard.match(/max-h-\[3em\]/g) || []).length, 2);
+  assert.equal((productCard.match(/\[overflow-wrap:anywhere\]/g) || []).length, 2);
+  const styles = readFileSync(new URL("../../../../apps/storefront/src/styles.css", import.meta.url), "utf8");
+  assert.match(styles, /\.sf-product-card \.sf-product-card-title,[\s\S]*?\[data-static-product-list\] h3\s*\{[^}]*max-height:\s*3em;[^}]*overflow-wrap:\s*anywhere;/);
 });
 
 test("cached cards and their quick view gate purchase actions until verified", () => {

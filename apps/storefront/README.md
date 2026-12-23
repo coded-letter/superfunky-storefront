@@ -217,14 +217,16 @@ notice is intentionally omitted for variable products, missing prices, and produ
 currency overrides, where a saved and current displayed price cannot be compared safely.
 It is not persisted and may be missed if prefetch completed before the page mounted.
 For a matching cached simple product, a small interactive GraphQL query verifies
-identity, price, stock, price behavior and currency overrides before enabling its
-controls. Archives with up to 24 cached simple products verify their taxonomy identity,
+identity, price, stock, price behavior, currency overrides and the IDs of up-sells
+and cross-sells. Changed or unavailable recommendation links fall back to the full
+product loader. Archives with up to 24 cached simple products verify their taxonomy identity,
 complete membership and card data together in one bounded query; a mismatch falls back
 to the full archive loader. Commerce route prefetch shares this verification with the
 page and can reuse a matching result for five minutes. Active product and archive pages
 refresh again at five-minute intervals. The full product or archive refresh follows after ten seconds
-to update descriptions, recommendations and archive membership; recommendations are
-withheld until that refresh succeeds. Its shared scheduling notifies all mounted
+to update descriptions, recommendation details and archive membership. Saved
+recommendations remain visible during refresh; their details are snapshots until the
+full refresh succeeds. Its shared scheduling notifies all mounted
 consumers and skips speculative full loads when no consumer remains. Missing fields, mismatched identities, unsupported
 types, oversized archives and GraphQL errors fall back to the full loader. Without a
 valid seed, a cold page still requires a network round trip to load its product data.

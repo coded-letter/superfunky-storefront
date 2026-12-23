@@ -11,10 +11,10 @@ test("post TOC sticks to the top edge when share icons are on the image", () => 
   );
 });
 
-test("the main post image keeps its natural proportions on mobile", () => {
+test("the main post image keeps its natural proportions at every viewport", () => {
   assert.match(
     postPageSource,
-    /className="h-auto w-full md:aspect-\[21\/9\] md:object-cover"/,
+    /className="h-auto w-full object-contain"/,
   );
   assert.match(
     postPageSource,

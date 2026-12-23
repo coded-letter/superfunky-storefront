@@ -1542,6 +1542,8 @@ type SimpleCommerceSnapshot = {
   currencyPrices?: string | null;
   priceBehavior?: string | null;
   funkycommerceRequiresShipping?: boolean | null;
+  upsell?: { nodes?: { databaseId?: number }[] | null } | null;
+  crossSell?: { nodes?: { databaseId?: number }[] | null } | null;
 };
 
 const SIMPLE_COMMERCE_FIELDS = `
@@ -1615,6 +1617,17 @@ type SimpleSnapshotRequester = <T>(query: string, variables: Record<string, unkn
 const requestSimpleSnapshot: SimpleSnapshotRequester = (query, variables) =>
   graphqlRequest(query, variables, null, { priority: "interactive" });
 
+function sameProductConnections(
+  cached: CmsProductCard[] | undefined,
+  live: { nodes?: { databaseId?: number }[] | null } | null | undefined,
+): boolean {
+  const nodes = live?.nodes;
+  if (!Array.isArray(cached) || !Array.isArray(nodes) || cached.length !== nodes.length) return false;
+  return cached.every((card, index) =>
+    typeof card.databaseId === "number" && Number.isSafeInteger(card.databaseId)
+      && card.databaseId > 0 && card.databaseId === nodes[index]?.databaseId);
+}
+
 /** Returns null when the seed or backend cannot safely use the lightweight path. */
 export async function refreshSimpleProductSnapshot(
   cached: CmsProductDetail,
@@ -1636,6 +1649,8 @@ export async function refreshSimpleProductSnapshot(
       product(id: $id, idType: DATABASE_ID) {
         ${SIMPLE_COMMERCE_FIELDS}
         sku currencyPrices priceBehavior
+        upsell(first: 12) { nodes { databaseId } }
+        ... on SimpleProduct { crossSell(first: 12) { nodes { databaseId } } }
         ${typeof cached.requiresShipping === "boolean" ? "funkycommerceRequiresShipping" : ""}
       }
     }`, { id: String(cached.databaseId) });
@@ -1644,6 +1659,8 @@ export async function refreshSimpleProductSnapshot(
     return null;
   }
   const live = response.data.product;
+  if (!sameProductConnections(cached.upsells, live.upsell)
+    || !sameProductConnections(cached.crossSells, live.crossSell)) return null;
   if (!(live.sku === null || typeof live.sku === "string")
     || !(live.currencyPrices === null || typeof live.currencyPrices === "string")
     || !(live.priceBehavior === null || typeof live.priceBehavior === "string")

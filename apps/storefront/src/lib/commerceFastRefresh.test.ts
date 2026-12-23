@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { refreshIncrementalData, seedIncrementalData } from "../../../../packages/sdk/src/incrementalData.ts";
 import {
   mapProductCard,
   refreshSimpleArchiveSnapshot,
@@ -25,6 +26,8 @@ const live = {
   sku: "new-sku",
   currencyPrices: '{"EUR":2}',
   priceBehavior: "inherit",
+  upsell: { nodes: [] },
+  crossSell: { nodes: [] },
 };
 
 const card = mapProductCard({
@@ -53,6 +56,8 @@ const detail = {
   descriptionHtml: "Saved content",
   currencyPrices: {},
   priceBehavior: "inherit",
+  upsells: [],
+  crossSells: [],
 } as CmsProductDetail;
 const archive = {
   taxonomy: "category",
@@ -77,7 +82,7 @@ test("simple product refresh requests only commerce fields and merges live value
   const result = await refreshSimpleProductSnapshot(cached, "/sklep/waffle/", "pl", async <T>(text: string, vars: Record<string, unknown>) => {
     query = text;
     assert.deepEqual(vars, { id: "1" });
-    return { data: { product: live } as T };
+    return { data: { product: { ...live, upsell: { nodes: [{ databaseId: 1 }] }, crossSell: { nodes: [{ databaseId: 1 }] } } } as T };
   });
 
   assert.ok(result);
@@ -89,9 +94,43 @@ test("simple product refresh requests only commerce fields and merges live value
   assert.equal(result.related, cached.related);
   assert.equal(result.upsells, cached.upsells);
   assert.equal(result.crossSells, cached.crossSells);
+  assert.match(query, /upsell\(first: 12\).*databaseId/);
+  assert.match(query, /crossSell\(first: 12\).*databaseId/);
   assert.doesNotMatch(query, /reviews|related|gallery|description/i);
 });
 
+test("simple product refresh falls back when linked products change or are unknown", async () => {
+  const cached = { ...detail, upsells: [card], crossSells: [card] };
+  const connections = { nodes: [{ databaseId: 1 }] };
+  for (const product of [
+    { ...live, upsell: { nodes: [] }, crossSell: connections },
+    { ...live, upsell: connections, crossSell: { nodes: [{ databaseId: 2 }] } },
+    { ...live, upsell: connections, crossSell: null },
+  ]) {
+    assert.equal(await refreshSimpleProductSnapshot(cached, "waffle", "pl", async <T>() => ({ data: { product } as T })), null);
+  }
+  const legacy = { ...detail };
+  Reflect.deleteProperty(legacy, "upsells");
+  assert.equal(await refreshSimpleProductSnapshot(legacy, "waffle", "pl", async <T>() => ({ data: { product: live } as T })), null);
+  assert.ok(await refreshSimpleProductSnapshot(detail, "waffle", "pl", async <T>() => ({ data: { product: live } as T })));
+});
+
+test("changed linked products trigger the full product loader for a cached page", async () => {
+  const key = "test:product-connection-change";
+  seedIncrementalData(key, detail);
+  const updated = { ...detail, upsells: [card], crossSells: [card] };
+  let fullLoads = 0;
+  const result = await refreshIncrementalData(
+    key,
+    async () => { fullLoads += 1; return updated; },
+    (cached) => refreshSimpleProductSnapshot(cached, "waffle", "pl", async <T>() => ({
+      data: { product: { ...live, upsell: { nodes: [{ databaseId: 1 }] }, crossSell: { nodes: [{ databaseId: 1 }] } } } as T,
+    })),
+  );
+  assert.equal(fullLoads, 1);
+  assert.deepEqual(result.upsells, [card]);
+  assert.deepEqual(result.crossSells, [card]);
+});
 test("simple product refresh updates shipping applicability without penalizing old seeds", async () => {
   const cached = { ...detail, requiresShipping: true };
   const updated = await refreshSimpleProductSnapshot(cached, "/sklep/waffle/", "pl", async <T>(query: string) => {

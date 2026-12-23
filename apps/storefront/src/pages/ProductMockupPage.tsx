@@ -89,10 +89,10 @@ export function ProductMockupPage() {
   if (error && !normalizedProduct) return <ProductStatus title={t("product.unavailable")} message={error.message} />;
   if (!normalizedProduct) return <NotFoundContent />;
 
-  return <ProductTemplate key={normalizedProduct.id} product={normalizedProduct} liveReady={!isRevalidating && !error} refreshError={error} priceChanged={priceChanged} />;
+  return <ProductTemplate key={normalizedProduct.id} product={normalizedProduct} refreshError={error} priceChanged={priceChanged} />;
 }
 
-function ProductTemplate({ product, liveReady, refreshError, priceChanged }: { product: CmsProductDetail; liveReady: boolean; refreshError: Error | null; priceChanged: boolean }) {
+function ProductTemplate({ product, refreshError, priceChanged }: { product: CmsProductDetail; refreshError: Error | null; priceChanged: boolean }) {
   const t = useT();
   const contentRef = useRef<HTMLDivElement>(null);
   const shopPath = useStorefrontPath("shop", "/shop");
@@ -341,7 +341,7 @@ function ProductTemplate({ product, liveReady, refreshError, priceChanged }: { p
             </div>
           ) : null}
 
-          {liveReady && isCrossSellStudio ? (
+          {isCrossSellStudio ? (
             <ProductConnections
               title={t("product.cross_sells")}
               products={product.crossSells}
@@ -484,7 +484,7 @@ function ProductTemplate({ product, liveReady, refreshError, priceChanged }: { p
             ) : null}
             {product.tags.length ? <MetaLinks label={t("product.meta.tags")} items={product.tags.map((item) => ({ name: item.name, uri: item.uri }))} /> : null}
           </dl>
-          {liveReady && productPageLayout === "studio" && showStudioRelatedProductsUnderMeta ? (
+          {productPageLayout === "studio" && showStudioRelatedProductsUnderMeta ? (
             <ProductConnectionsList product={product} columns={relatedProductsColumns} />
           ) : null}
           </div>
@@ -544,7 +544,7 @@ function ProductTemplate({ product, liveReady, refreshError, priceChanged }: { p
           />
         )}
         connections={
-          !liveReady || (productPageLayout === "studio" && showStudioRelatedProductsUnderMeta)
+          (productPageLayout === "studio" && showStudioRelatedProductsUnderMeta)
             ? null
             : (
               <ProductConnectionsList
